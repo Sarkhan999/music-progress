@@ -710,9 +710,55 @@ for (const l of LESSONS.guitar) for (const p of l.changes || []) if (!PAIRS.some
 const pairFor = sel => sel.length === 2 ? PAIRS.find(p => p.includes(sel[0]) && p.includes(sel[1])) : null;
 
 const lsn = { sel: ["G", "C"], len: 0, state: "idle", msg: "", strums: [], cur: null, t0: 0, sec: 0, src: "", prog: 0, saved: null };
-let lsnAudio = null;
+let lsnAudio = null, lsnVid = null;
+// Fallback for videos (e.g. iPhone .mov) whose sound can't be decoded directly: play the video silently and listen to it.
+// It takes as long as the video. Playback must start from a tap, so the user presses Start first.
+function videoPrepare(file) {
+  const url = URL.createObjectURL(file), v = document.createElement("video");
+  v.playsInline = true; v.setAttribute("playsinline", ""); v.preload = "metadata"; v.src = url;
+  lsnVid = { v, url, file };
+  lsn.state = "ready"; lsn.vidDur = 0; render();
+  v.onloadedmetadata = () => { lsn.vidDur = isFinite(v.duration) ? v.duration : 0; lsnPaint(); };
+  v.onerror = () => { if (lsn.state === "ready") { videoCancel(); lsn.msg = "Couldn't read that file. Try an .m4a, .mp3 or .wav, or a video from your phone's camera."; render(); } };
+}
+function videoCancel() {
+  if (lsnVid) { try { lsnVid.v.pause(); lsnVid.v.removeAttribute("src"); lsnVid.v.load(); } catch {} URL.revokeObjectURL(lsnVid.url); }
+  lsnVid = null; lsn.state = "idle"; lsn.src = ""; lsn.strums = []; render();
+}
+function videoStart() {
+  const a = lsnVid; if (!a || lsn.state !== "ready") return;
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const srcNode = ctx.createMediaElementSource(a.v), proc = ctx.createScriptProcessor(2048, 1, 1), mute = ctx.createGain();
+  mute.gain.value = 0; // nothing is heard: the sound only goes to the counter
+  const counter = makeCounter(ctx.sampleRate, lsn.sel, lsnStrum);
+  proc.onaudioprocess = e => { if (!a.v.paused && !a.v.ended) counter.push(e.inputBuffer.getChannelData(0)); };
+  srcNode.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
+  Object.assign(a, { ctx, srcNode, proc, counter });
+  a.v.ontimeupdate = () => {
+    const d = lsn.vidDur || a.v.duration || 0; lsn.prog = d ? Math.min(1, a.v.currentTime / d) : 0;
+    const m = $("#lsn-meter"); if (m) m.style.width = (lsn.prog * 100).toFixed(0) + "%";
+    const t = $("#lsn-time"); if (t) t.textContent = clock(Math.floor(a.v.currentTime)) + (d ? " of " + clock(Math.round(d)) : "");
+  };
+  a.v.onended = () => videoStop();
+  a.v.onerror = () => { lsn.msg = "That video stopped playing, so the count may be short."; videoStop(); };
+  const name = a.file.name;
+  lsnBegin("video"); lsn.fileName = name;
+  if (ctx.resume) ctx.resume();
+  const pr = a.v.play();
+  if (pr && pr.catch) pr.catch(() => { lsn.msg = "The browser wouldn't play that video. Try again, or record with Voice Memos instead."; videoStop(); });
+  render();
+}
+function videoStop() {
+  const a = lsnVid; if (!a) return;
+  lsnVid = null;
+  lsn.sec = a.v.currentTime || 0;
+  try { a.v.pause(); a.proc.disconnect(); a.srcNode.disconnect(); a.ctx.close(); } catch {}
+  URL.revokeObjectURL(a.url);
+  a.counter.push(new Float32Array(a.ctx.sampleRate)); a.counter.flush();
+  lsnDone();
+}
 function lsnBegin(src) { lsn.state = src; lsn.src = src; lsn.strums = []; lsn.cur = null; lsn.msg = ""; lsn.saved = null; lsn.prog = 0; }
-function lsnStrum(s) { lsn.strums.push(s); if (s.name !== "?") lsn.cur = s.name; if (lsn.state === "live") lsnPaint(); }
+function lsnStrum(s) { lsn.strums.push(s); if (s.name !== "?") lsn.cur = s.name; if (lsn.state === "live" || lsn.state === "video") lsnPaint(); }
 function lsnPaint() { const el = $("#lsn-live"); if (el) el.innerHTML = lsnLive(); }
 async function listenStart() {
   if (!lsn.sel.length) { lsn.msg = "Pick at least one chord to listen for."; render(); return; }
@@ -758,7 +804,8 @@ async function analyseFile(file) {
     const data = await file.arrayBuffer();
     buf = await new Promise((ok, no) => { const p = new AC(1, 1, 44100).decodeAudioData(data, ok, no); if (p && p.catch) p.catch(no); });
   } catch {
-    lsn.state = "idle"; lsn.msg = "Couldn't read that file. Try an .m4a, .mp3, .wav or a video from your phone."; render(); return;
+    videoPrepare(file); return; // the browser can't decode it directly: play it silently and listen instead
+
   }
   const n = Math.min(buf.length, buf.sampleRate * 1800), x = new Float32Array(n);
   for (let ch = 0; ch < buf.numberOfChannels; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < n; i++) x[i] += d[i] / buf.numberOfChannels; }
@@ -795,10 +842,15 @@ function lsnLive() {
   if (!busy && !lsn.strums.length) {
     return lsn.saved === null && lsn.src ? `<p class="muted small">No strums heard. Play closer to the microphone, or check the recording has sound.</p>` : "";
   }
+  if (lsn.state === "ready") {
+    return `<div class="lsnbox"><p class="small">This video's sound can't be read directly, so the page will play it silently and listen to it. That takes as long as the video${lsn.vidDur ? ` (${clock(Math.round(lsn.vidDur))})` : ""}. Keep this page open until it's done.</p>
+      <div class="row"><button class="btn primary" type="button" data-act="lvideo">Start analysing</button><button class="btn" type="button" data-act="lvcancel">Cancel</button></div></div>`;
+  }
   const pair = pairFor(lsn.sel), best = pair ? ((meta.changes[pair.join("-")] || {}).best || 0) : 0;
   const head = lsn.state === "live" ? `<span class="mini" id="lsn-time">${lsn.len ? clock(Math.ceil(lsn.len - lsn.sec)) + " left" : clock(Math.floor(lsn.sec))}</span>`
+    : lsn.state === "video" ? `<span class="mini">Listening to ${esc(lsn.fileName || "video")} · <span id="lsn-time">0:00</span></span>`
     : lsn.state === "file" ? `<span class="mini">Analysing ${esc(lsn.fileName || "recording")}…</span>`
-    : `<span class="mini">${lsn.src === "file" ? "Recording" : "Listened"} · ${clock(Math.round(lsn.sec))} · saved below</span>`;
+    : `<span class="mini">${lsn.src === "file" ? "Recording" : lsn.src === "video" ? "Video" : "Listened"} · ${clock(Math.round(lsn.sec))} · saved below</span>`;
   return `<div class="lsnbox">
     <div class="row between"><span class="bigchord" aria-live="polite">${esc(lsn.cur || "–")}</span>
       <div class="lsnsum"><b>${r.changes}</b><span>changes</span></div><div class="lsnsum"><b>${lsn.strums.length - r.unclear}</b><span>strums</span></div></div>
@@ -817,7 +869,7 @@ function listenCard() {
     <div class="row"><span class="mini">One-minute pairs:</span>${PAIRS.map(p => `<button type="button" class="btn sm ghost" data-act="lpair" data-k="${p.join("-")}" ${busy ? "disabled" : ""}>${p[0]} ↔ ${p[1]}</button>`).join("")}</div>
     <div class="row" role="group" aria-label="How long to listen"><span class="mini">Length:</span>
       ${[[0, "Until I stop"], [60, "1 minute"], [120, "2 minutes"]].map(([s, t]) => `<button type="button" class="chip ${lsn.len === s ? "on" : ""}" data-act="llen" data-s="${s}" aria-pressed="${lsn.len === s}" ${busy ? "disabled" : ""}>${t}</button>`).join("")}</div>
-    <div class="row"><button class="btn primary" type="button" data-act="ltoggle" ${lsn.state === "file" ? "disabled" : ""}>${live ? "Stop listening" : "Listen live"}</button>
+    <div class="row"><button class="btn primary" type="button" data-act="ltoggle" ${lsn.state === "file" || lsn.state === "ready" ? "disabled" : ""}>${live || lsn.state === "video" ? "Stop listening" : "Listen live"}</button>
       <label class="btn filebtn ${busy ? "off" : ""}">Analyse a recording<input type="file" accept="audio/*,video/*" data-act="lfile" hidden ${busy ? "disabled" : ""}></label></div>
     ${lsn.msg ? `<p class="small warnmsg">${esc(lsn.msg)}</p>` : ""}
     <div id="lsn-live">${lsnLive()}</div>
@@ -840,7 +892,7 @@ function historyCard() {
     <p class="kicker">All time</p>${countsTable({ per: tot, unclear: 0 }, names)}
     <p class="kicker">Recent</p><div class="list">${L.slice(0, 12).map(e => {
       const del = pendingDelete === e.id, parts = Object.entries(e.per || {}).map(([n, p]) => `${esc(n)} ${p.times}× (${p.strums} strums)`).join(" · ");
-      return `<div class="logrow i-guitar"><time>${fmtDate(e.date)}</time><span>${e.src === "file" ? "Recording" : "Live"} · ${clock(e.sec || 0)} · <b>${e.changes} changes</b><small>${parts || "No clear chords"}${e.unclear ? ` · ${e.unclear} unclear` : ""}</small></span>
+      return `<div class="logrow i-guitar"><time>${fmtDate(e.date)}</time><span>${e.src === "file" ? "Recording" : e.src === "video" ? "Video" : "Live"} · ${clock(e.sec || 0)} · <b>${e.changes} changes</b><small>${parts || "No clear chords"}${e.unclear ? ` · ${e.unclear} unclear` : ""}</small></span>
         <button class="btn sm ${del ? "danger" : "warn"}" type="button" data-act="dellsn" data-id="${esc(e.id)}">${del ? "Tap again to delete" : "Delete"}</button></div>`;
     }).join("")}</div></section>`;
 }
@@ -1119,7 +1171,9 @@ document.addEventListener("click", async e => {
   if (act === "lsel") { const c = el.dataset.c; lsn.sel = lsn.sel.includes(c) ? lsn.sel.filter(x => x !== c) : [...lsn.sel, c]; lsn.msg = ""; render(); return; }
   if (act === "lpair") { lsn.sel = el.dataset.k.split("-"); lsn.len = 60; lsn.msg = ""; render(); return; }
   if (act === "llen") { lsn.len = +el.dataset.s; render(); return; }
-  if (act === "ltoggle") { if (lsn.state === "live") listenStop(); else listenStart(); return; }
+  if (act === "ltoggle") { if (lsn.state === "live") listenStop(); else if (lsn.state === "video") videoStop(); else listenStart(); return; }
+  if (act === "lvideo") { videoStart(); return; }
+  if (act === "lvcancel") { videoCancel(); return; }
   if (act === "lbest") {
     meta.changes = { ...meta.changes, [el.dataset.k]: { best: +el.dataset.v, updated: Date.now() } };
     toast(`Saved ${el.dataset.v} as your best for ${el.dataset.k.replace("-", " ↔ ")}.`); save(); return;
