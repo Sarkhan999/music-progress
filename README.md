@@ -7,6 +7,11 @@ Live page: https://claude.ai/artifact/6QTa6aYS9D1NUdgvu4Dewf
 ## Tabs
 
 - **Progress**: one card per instrument with overall progress, lesson progress, minutes this week against your weekly goal, practice streak and what to learn next. Below: minutes per week for the last 8 weeks, skills due for review, and your weekly goals.
+- **Practice**: a practice timer and a chord counter.
+  - **Timer**: stopwatch or a 1, 5, 10, 15, 20 or 30-minute countdown that chimes at the end. It keeps running on other tabs (the tab label shows the time) and after a reload. When paused, **Save … min to the log** records the session.
+  - **Chord counter** (guitar): pick the chords you'll play (or a one-minute pair) and it finds each strum, names the chord and counts strums, times each chord was played and changes between chords. It only chooses among the selected chords, so select just the ones you play. Sessions are kept under **Counted sessions** with all-time totals per chord. For a one-minute pair it offers to save the change count as your best.
+  - **Listen live** uses the microphone. On claude.ai the page's frame blocks the microphone, so there you record with your phone's voice recorder (or a video) and use **Analyse a recording**. Live listening works when `index.html` is opened directly in a browser.
+  - Each one-minute change in Lessons has a **Count for me** button that opens the counter set to that pair and 1 minute. Deep links `#practice` and `#timer` open the tab.
 - **Lessons**: step-by-step lessons with a built-in metronome (4/4, accent on beat 1).
   - Guitar: first chords, strumming patterns, more open chords, barre and power chords, picking and scales.
   - Drums: strokes, essential rudiments, first beats, fills and feel, plus four **practice pad** lessons for home: a daily 15-minute pad routine, feet without a kit, beats on the pad (pad + knee + floor taps) and fills on the pad. **Show: Practice pad / Drum kit** filters the list; strokes and rudiments count for both.
