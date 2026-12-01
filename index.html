@@ -130,7 +130,7 @@ label.full { grid-column: 1 / -1; }
 .chord svg { width: 90px; height: 100px; color: var(--ink); }
 .chord strong { font: 700 1.4rem var(--display); }
 .chord select { font-size: .82rem; padding: 4px 6px; }
-.chg { display: grid; grid-template-columns: 6.5em 9.5em minmax(0, 1fr) auto; gap: 10px; align-items: center; background: var(--bg); border-radius: 10px; padding: 8px 12px; }
+.chg { display: grid; grid-template-columns: 6.5em 9.5em minmax(0, 1fr) auto auto; gap: 10px; align-items: center; background: var(--bg); border-radius: 10px; padding: 8px 12px; }
 .chg input { padding: 4px 8px; }
 @media (max-width: 560px) { .chg { grid-template-columns: 1fr 1fr; } .chg .bar { grid-column: 1 / -1; } }
 label.inline { text-transform: none; letter-spacing: 0; font-size: .8rem; }
@@ -146,6 +146,23 @@ label.inline { text-transform: none; letter-spacing: 0; font-size: .8rem; }
 .tempos div { background: var(--bg); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; }
 .tempos b { font: 700 1.3rem var(--display); }
 .tempos span { font-size: .85rem; color: var(--muted); }
+.tclock { font: 700 clamp(3.4rem, 16vw, 6rem)/1 var(--display); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.tclock.done { color: var(--good); }
+select.auto { width: auto; }
+label.btn { display: inline-flex; flex-direction: row; align-items: center; text-transform: none; letter-spacing: 0; font: 600 .98rem var(--body); color: var(--ink); }
+label.btn.off { opacity: .5; pointer-events: none; }
+label.btn:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.chip:disabled, .btn:disabled { opacity: .5; cursor: default; }
+.lsnbox { background: var(--bg); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.bigchord { font: 700 clamp(3rem, 12vw, 4.5rem)/1 var(--display); color: var(--i); min-width: 2em; }
+.lsnsum { display: flex; flex-direction: column; align-items: flex-end; }
+.lsnsum b { font: 700 2rem/1 var(--display); font-variant-numeric: tabular-nums; }
+.lsnsum span { font-size: .78rem; color: var(--muted); }
+.ctable { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: .95rem; }
+.ctable th, .ctable td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--line); }
+.ctable th { font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.ctable th:first-child, .ctable td:first-child { text-align: left; }
+.warnmsg { color: var(--warn); }
 .where { align-self: flex-start; font: 600 .7rem var(--body); text-transform: uppercase; letter-spacing: .07em; padding: 1px 8px; border-radius: 999px;
   background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
 .where.w-pad { color: var(--i); border-color: var(--i); }
@@ -170,7 +187,7 @@ const INSTS = ["guitar", "drums"];
 const NAME = { guitar: "Guitar", drums: "Drums" };
 const STAGES = ["Not started", "Learning", "Slow and clean", "Steady", "Target tempo", "Mastered"];
 const DUE_DAYS = [0, 1, 3, 7, 14, 30]; // days before a skill at this stage is due for review
-const TABS = [["progress", "Progress"], ["lessons", "Lessons"], ["log", "Log"], ["skills", "Skills"], ["tips", "Tips & tricks"], ["backup", "Backup"]];
+const TABS = [["progress", "Progress"], ["practice", "Practice"], ["lessons", "Lessons"], ["log", "Log"], ["skills", "Skills"], ["tips", "Tips & tricks"], ["backup", "Backup"]];
 const CHORD_STAGES = ["Not started", "Can form the shape", "Every string rings", "Switch in 4 beats", "Switch in 2 beats", "Switch on every beat"];
 const YT = q => "https://www.youtube.com/results?search_query=" + encodeURIComponent(q);
 // Chord shapes, strings low E to high e. f: fret (-1 = don't play, 0 = open), fi: finger (1 index … 4 pinky), barre: fret held by the index.
@@ -416,6 +433,7 @@ function applyHash() {
   if (h === "guitar" || h === "drums" || h === "pad") {
     tab = "lessons"; lessonInst = h === "guitar" ? "guitar" : "drums"; drumWhere = h === "pad" ? "pad" : "all"; openLesson = "auto";
   }
+  if (h === "practice" || h === "timer") tab = "practice";
 }
 applyHash();
 window.addEventListener("hashchange", () => { applyHash(); render(); });
@@ -436,13 +454,13 @@ function toast(m) { note(m); clearTimeout(toastT); toastT = setTimeout(() => not
 function defaults() {
   const skills = {};
   for (const i of INSTS) skills[i] = CURRICULUM[i].map(([name, tip], n) => ({ id: i + "-" + n, name, tip, stage: 0, updated: null }));
-  return { v: 1, skills, goals: { guitar: 90, drums: 90 }, drills: {}, chords: {}, changes: {} };
+  return { v: 1, skills, goals: { guitar: 90, drums: 90 }, drills: {}, chords: {}, changes: {}, listens: [] };
 }
 function normalize(d) {
   const base = defaults();
   return { ...base, ...d, skills: { guitar: d.skills?.guitar || base.skills.guitar, drums: d.skills?.drums || base.skills.drums },
     goals: { ...base.goals, ...(d.goals || {}) },
-    drills: { ...(d.drills || {}) }, chords: { ...(d.chords || {}) }, changes: { ...(d.changes || {}) } };
+    drills: { ...(d.drills || {}) }, chords: { ...(d.chords || {}) }, changes: { ...(d.changes || {}) }, listens: Array.isArray(d.listens) ? d.listens : [] };
 }
 function cloudStore(db, uid) {
   const root = db.doc("data/users/" + uid + "/music"), col = root.collection("logs");
@@ -541,12 +559,299 @@ function syncMetro() {
   if (b) b.textContent = metro.on ? "Stop" : "Start";
 }
 
+// ---------- practice timer ----------
+const TMODES = [0, 1, 5, 10, 15, 20, 30]; // minutes; 0 = stopwatch
+const timer = { mode: 0, start: 0, acc: 0, inst: "guitar", rang: false };
+try { const t = JSON.parse(localStorage.getItem("mp.timer") || "null"); if (t && typeof t === "object") Object.assign(timer, t); } catch {}
+const tSave = () => { try { localStorage.setItem("mp.timer", JSON.stringify(timer)); } catch {} };
+const tElapsed = () => timer.acc + (timer.start ? Date.now() - timer.start : 0);
+const clock = s => { s = Math.max(0, s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ":" + pad(m) : m) + ":" + pad(s % 60); };
+const timerText = () => timer.mode ? clock(Math.ceil((timer.mode * 60000 - tElapsed()) / 1000)) : clock(Math.floor(tElapsed() / 1000));
+function audioCtx() {
+  try { metro.ctx = metro.ctx || new (window.AudioContext || window.webkitAudioContext)(); if (metro.ctx.resume) metro.ctx.resume(); } catch {}
+  return metro.ctx;
+}
+function chime() {
+  const c = audioCtx(); if (!c) return;
+  [880, 1109, 1319].forEach((f, k) => {
+    const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + k * 0.22;
+    o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.4, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+    o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.55);
+  });
+}
+function timerTick() {
+  if (timer.start && timer.mode && tElapsed() >= timer.mode * 60000 && !timer.rang) {
+    timer.acc = timer.mode * 60000; timer.start = 0; timer.rang = true; tSave(); chime();
+    toast(`Time's up: ${timer.mode} minute${timer.mode > 1 ? "s" : ""} done. You can save it to the log on the Practice tab.`);
+    if (tab === "practice") render();
+  }
+  const d = $("#tclock"); if (d) d.textContent = timerText();
+  const tt = $("#tabtime"); if (tt) tt.textContent = timer.start ? " · " + timerText() : "";
+  if (lsn.state === "live") lsnTick();
+}
+setInterval(timerTick, 250);
+function timerCard() {
+  const run = !!timer.start, el = tElapsed(), mins = Math.round(el / 60000);
+  return `<section class="card i-${timer.inst}">
+    <div class="row between"><h3>Practice timer</h3><span class="mini">${timer.mode ? timer.mode + "-minute countdown, chimes at the end" : "Stopwatch"}</span></div>
+    <div class="tclock ${timer.rang ? "done" : ""}" id="tclock">${timerText()}</div>
+    <div class="row" role="group" aria-label="Timer length">${TMODES.map(m => `<button type="button" class="chip ${m === timer.mode ? "on" : ""}" data-act="tmode" data-m="${m}" aria-pressed="${m === timer.mode}">${m ? m + " min" : "Stopwatch"}</button>`).join("")}</div>
+    <div class="row"><button class="btn primary" type="button" data-act="tgo">${run ? "Pause" : el && !timer.rang ? "Resume" : "Start"}</button>
+      <button class="btn" type="button" data-act="treset" ${el ? "" : "disabled"}>Reset</button>
+      <select data-act="tinst" class="auto" aria-label="Instrument you're practising">${INSTS.map(i => `<option value="${i}" ${i === timer.inst ? "selected" : ""}>${NAME[i]}</option>`).join("")}</select></div>
+    ${!run && mins >= 1 ? `<div class="row"><button class="btn inst" type="button" data-act="tlog">Save ${mins} min of ${NAME[timer.inst].toLowerCase()} to the log</button></div>` : ""}
+  </section>`;
+}
+
+// ---------- chord counter ----------
+// Listens to the guitar (microphone or a recording), finds each strum and names the chord from its pitch classes.
+// It only chooses among the chords you select, which keeps it accurate.
+const OPEN_MIDI = [40, 45, 50, 55, 59, 64]; // E2 A2 D3 G3 B3 E4
+function chordTemplate(name) {
+  const t = new Float64Array(12);
+  CHORDS[name].f.forEach((fr, s) => {
+    if (fr < 0) return;
+    for (let h = 1; h <= 6; h++) t[(OPEN_MIDI[s] + fr + Math.round(12 * Math.log2(h))) % 12] += Math.pow(0.6, h - 1);
+  });
+  return unitVec(t);
+}
+function unitVec(v) { let s = 0; for (const x of v) s += x * x; s = Math.sqrt(s) || 1; return v.map(x => x / s); }
+function makeFFT(n) {
+  const lev = Math.log2(n), rev = new Uint32Array(n), cs = new Float64Array(n / 2), sn = new Float64Array(n / 2);
+  for (let i = 0; i < n; i++) { let r = 0; for (let b = 0; b < lev; b++) r = (r << 1) | ((i >> b) & 1); rev[i] = r; }
+  for (let i = 0; i < n / 2; i++) { cs[i] = Math.cos(2 * Math.PI * i / n); sn[i] = -Math.sin(2 * Math.PI * i / n); }
+  const win = new Float64Array(n).map((_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (n - 1)));
+  const re = new Float64Array(n), im = new Float64Array(n), mag = new Float64Array(n / 2);
+  return src => {
+    for (let i = 0; i < n; i++) { re[rev[i]] = src[i] * win[i]; im[i] = 0; }
+    for (let size = 2; size <= n; size <<= 1) {
+      const h = size >> 1, st = n / size;
+      for (let i = 0; i < n; i += size) for (let j = 0, k = 0; j < h; j++, k += st) {
+        const a = i + j, b = a + h, tr = re[b] * cs[k] - im[b] * sn[k], ti = re[b] * sn[k] + im[b] * cs[k];
+        re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+      }
+    }
+    for (let i = 0; i < n / 2; i++) mag[i] = Math.sqrt(re[i] * re[i] + im[i] * im[i]) * 4 / n;
+    return mag;
+  };
+}
+function makeCounter(sr, names, onStrum, onLevel) {
+  const N = sr > 30000 ? 8192 : 4096, M = sr > 30000 ? 2048 : 1024, HOP = sr > 30000 ? 1024 : 512;
+  const big = makeFFT(N), small = makeFFT(M), hist = new Float32Array(N), win = N / sr;
+  const tpl = names.map(n => [n, chordTemplate(n)]);
+  const lo = Math.ceil(70 * N / sr), hi = Math.floor(1800 * N / sr), fHi = Math.floor(5000 * M / sr);
+  const pcOf = new Int8Array(hi + 1);
+  for (let b = lo; b <= hi; b++) pcOf[b] = ((Math.round(12 * Math.log2(b * sr / N / 440)) + 69) % 12 + 12) % 12;
+  const prevLog = new Float64Array(M / 2), fl = [];
+  let acc = 0, pos = 0, f1 = 0, f2 = 0, rms1 = 0, lastOn = -1, pend = null, noise = 0.01, peak = 0.02;
+  const chroma = () => {
+    const m = big(hist), c = new Float64Array(12);
+    let mx = 0; for (let b = lo; b <= hi; b++) if (m[b] > mx) mx = m[b];
+    for (let b = lo + 1; b < hi; b++) if (m[b] > m[b - 1] && m[b] >= m[b + 1] && m[b] > mx * 0.02) c[pcOf[b]] += Math.sqrt(m[b]);
+    return unitVec(c);
+  };
+  const finish = fallback => {
+    let c = pend.n ? unitVec(pend.sum) : fallback || chroma();
+    let best = "?", score = 0, second = 0;
+    for (const [n, t] of tpl) { let d = 0; for (let k = 0; k < 12; k++) d += c[k] * t[k]; if (d > score) { second = score; score = d; best = n; } else if (d > second) second = d; }
+    if (score < 0.55) best = "?";
+    onStrum({ t: +pend.t.toFixed(2), name: best, score: +score.toFixed(2) });
+    pend = null;
+  };
+  const frame = () => {
+    const t = pos / sr;
+    let e = 0; for (let i = N - HOP; i < N; i++) e += hist[i] * hist[i];
+    const rms = Math.sqrt(e / HOP);
+    noise = rms < noise ? rms : Math.min(noise * 1.003, 0.05); if (noise < 1e-4) noise = 1e-4;
+    peak = Math.max(rms, peak * 0.9995);
+    if (onLevel) onLevel(rms / peak);
+    const m = small(hist.subarray(N - M));
+    let f = 0; for (let i = 2; i < fHi; i++) { const v = Math.log1p(1000 * m[i]), d = v - prevLog[i]; if (d > 0) f += d; prevLog[i] = v; }
+    f /= fHi;
+    fl.push(f1); if (fl.length > 16) fl.shift();
+    const med = [...fl].sort((a, b) => a - b)[fl.length >> 1];
+    const tOn = t - HOP / sr;
+    if (f1 > f2 && f1 >= f && f1 > med * 2 + 0.08 && rms1 > Math.max(0.002, noise * 3, peak * 0.03) && tOn - lastOn > 0.12) {
+      if (pend) finish();
+      pend = { t: tOn, sum: new Float64Array(12), n: 0 }; lastOn = tOn;
+    }
+    f2 = f1; f1 = f; rms1 = rms;
+    if (pend) {
+      const start = t - win;
+      if (start >= pend.t - 0.04 && rms > noise * 2) { const c = chroma(); for (let k = 0; k < 12; k++) pend.sum[k] += c[k]; pend.n++; }
+      if (start > pend.t + 0.3) finish();
+    }
+  };
+  return {
+    push(x) {
+      let i = 0;
+      while (i < x.length) {
+        const k = Math.min(HOP - acc, x.length - i);
+        hist.copyWithin(0, k); hist.set(x.subarray(i, i + k), N - k);
+        i += k; acc += k; pos += k;
+        if (acc === HOP) { acc = 0; frame(); }
+      }
+    },
+    flush() { if (pend) finish(); },
+  };
+}
+function tally(strums) {
+  const per = {}; let prev = null, changes = 0, unclear = 0;
+  for (const s of strums) {
+    if (s.name === "?") { unclear++; continue; }
+    const p = per[s.name] = per[s.name] || { strums: 0, times: 0 };
+    p.strums++;
+    if (s.name !== prev) { p.times++; if (prev) changes++; prev = s.name; }
+  }
+  return { per, changes, unclear };
+}
+const PAIRS = []; // every pair from the one-minute changes, keyed like meta.changes
+for (const l of LESSONS.guitar) for (const p of l.changes || []) if (!PAIRS.some(q => q.join("-") === p.join("-"))) PAIRS.push(p);
+const pairFor = sel => sel.length === 2 ? PAIRS.find(p => p.includes(sel[0]) && p.includes(sel[1])) : null;
+
+const lsn = { sel: ["G", "C"], len: 0, state: "idle", msg: "", strums: [], cur: null, t0: 0, sec: 0, src: "", prog: 0, saved: null };
+let lsnAudio = null;
+function lsnBegin(src) { lsn.state = src; lsn.src = src; lsn.strums = []; lsn.cur = null; lsn.msg = ""; lsn.saved = null; lsn.prog = 0; }
+function lsnStrum(s) { lsn.strums.push(s); if (s.name !== "?") lsn.cur = s.name; if (lsn.state === "live") lsnPaint(); }
+function lsnPaint() { const el = $("#lsn-live"); if (el) el.innerHTML = lsnLive(); }
+async function listenStart() {
+  if (!lsn.sel.length) { lsn.msg = "Pick at least one chord to listen for."; render(); return; }
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } catch {
+    lsn.msg = "The microphone isn't available here. On claude.ai the page isn't allowed to use it: record yourself with your phone's voice recorder and use Analyse a recording, or open index.html straight in Chrome or Safari to listen live.";
+    render(); return;
+  }
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  if (ctx.resume) await ctx.resume();
+  const srcNode = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(2048, 1, 1), mute = ctx.createGain();
+  mute.gain.value = 0;
+  const counter = makeCounter(ctx.sampleRate, lsn.sel, lsnStrum, lvl => { const m = $("#lsn-meter"); if (m) m.style.width = Math.min(100, lvl * 100).toFixed(0) + "%"; });
+  proc.onaudioprocess = e => counter.push(e.inputBuffer.getChannelData(0));
+  srcNode.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
+  lsnAudio = { ctx, stream, proc, srcNode, counter };
+  lsnBegin("live"); lsn.t0 = Date.now(); lsn.sec = 0;
+  render();
+}
+function lsnTick() {
+  lsn.sec = (Date.now() - lsn.t0) / 1000;
+  const el = $("#lsn-time"); if (el) el.textContent = lsn.len ? clock(Math.ceil(lsn.len - lsn.sec)) + " left" : clock(Math.floor(lsn.sec));
+  if (lsn.len && lsn.sec >= lsn.len) { chime(); listenStop(); }
+}
+function listenStop() {
+  if (!lsnAudio) return;
+  const a = lsnAudio; lsnAudio = null;
+  try { a.proc.disconnect(); a.srcNode.disconnect(); a.stream.getTracks().forEach(t => t.stop()); a.ctx.close(); } catch {}
+  a.counter.flush();
+  lsn.sec = lsn.len ? Math.min(lsn.len, (Date.now() - lsn.t0) / 1000) : (Date.now() - lsn.t0) / 1000;
+  lsnDone();
+}
+async function analyseFile(file) {
+  if (!file) return;
+  if (!lsn.sel.length) { lsn.msg = "Pick at least one chord to listen for."; render(); return; }
+  if (lsnAudio) listenStop();
+  lsnBegin("file"); lsn.fileName = file.name; render();
+  let buf;
+  try {
+    const AC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const data = await file.arrayBuffer();
+    buf = await new Promise((ok, no) => { const p = new AC(1, 1, 44100).decodeAudioData(data, ok, no); if (p && p.catch) p.catch(no); });
+  } catch {
+    lsn.state = "idle"; lsn.msg = "Couldn't read that file. Try an .m4a, .mp3, .wav or a video from your phone."; render(); return;
+  }
+  const n = Math.min(buf.length, buf.sampleRate * 1800), x = new Float32Array(n);
+  for (let ch = 0; ch < buf.numberOfChannels; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < n; i++) x[i] += d[i] / buf.numberOfChannels; }
+  const counter = makeCounter(buf.sampleRate, lsn.sel, lsnStrum), step = buf.sampleRate * 4;
+  for (let i = 0; i < n; i += step) {
+    counter.push(x.subarray(i, Math.min(n, i + step)));
+    lsn.prog = Math.min(1, (i + step) / n);
+    const p = $("#lsn-meter"); if (p) p.style.width = (lsn.prog * 100).toFixed(0) + "%";
+    await new Promise(r => setTimeout(r, 0));
+  }
+  counter.push(new Float32Array(buf.sampleRate)); // a second of silence so the last strum is finished
+  counter.flush();
+  lsn.sec = n / buf.sampleRate;
+  lsnDone();
+}
+function lsnDone() {
+  lsn.state = "idle";
+  const r = tally(lsn.strums);
+  if (lsn.strums.length && meta) {
+    const entry = { id: uid(), at: Date.now(), date: ymd(today()), src: lsn.src, sec: Math.round(lsn.sec), chords: [...lsn.sel], per: r.per, changes: r.changes, unclear: r.unclear };
+    meta.listens = [entry, ...(meta.listens || [])].slice(0, 60);
+    lsn.saved = entry.id;
+    save();
+  } else render();
+}
+function countsTable(r, names) {
+  const rows = names.map(n => [n, r.per[n] || { strums: 0, times: 0 }]);
+  return `<table class="ctable"><thead><tr><th>Chord</th><th>Strums</th><th>Times played</th></tr></thead><tbody>
+    ${rows.map(([n, p]) => `<tr><td><b>${esc(n)}</b></td><td>${p.strums}</td><td>${p.times}</td></tr>`).join("")}
+    ${r.unclear ? `<tr class="muted"><td>Unclear</td><td>${r.unclear}</td><td></td></tr>` : ""}</tbody></table>`;
+}
+function lsnLive() {
+  const r = tally(lsn.strums), busy = lsn.state !== "idle";
+  if (!busy && !lsn.strums.length) {
+    return lsn.saved === null && lsn.src ? `<p class="muted small">No strums heard. Play closer to the microphone, or check the recording has sound.</p>` : "";
+  }
+  const pair = pairFor(lsn.sel), best = pair ? ((meta.changes[pair.join("-")] || {}).best || 0) : 0;
+  const head = lsn.state === "live" ? `<span class="mini" id="lsn-time">${lsn.len ? clock(Math.ceil(lsn.len - lsn.sec)) + " left" : clock(Math.floor(lsn.sec))}</span>`
+    : lsn.state === "file" ? `<span class="mini">Analysing ${esc(lsn.fileName || "recording")}…</span>`
+    : `<span class="mini">${lsn.src === "file" ? "Recording" : "Listened"} · ${clock(Math.round(lsn.sec))} · saved below</span>`;
+  return `<div class="lsnbox">
+    <div class="row between"><span class="bigchord" aria-live="polite">${esc(lsn.cur || "–")}</span>
+      <div class="lsnsum"><b>${r.changes}</b><span>changes</span></div><div class="lsnsum"><b>${lsn.strums.length - r.unclear}</b><span>strums</span></div></div>
+    ${busy ? `<div class="row between">${head}<span class="mini">${lsn.state === "live" ? "Level" : "Progress"}</span></div><div class="bar"><i id="lsn-meter" style="width:${(lsn.prog * 100).toFixed(0)}%"></i></div>` : `<div>${head}</div>`}
+    ${countsTable(r, lsn.sel)}
+    ${!busy && pair && r.changes ? `<div class="row"><button class="btn inst" type="button" data-act="lbest" data-k="${pair.join("-")}" data-v="${r.changes}">Save ${r.changes} as your best for ${pair[0]} ↔ ${pair[1]}</button><span class="mini">Best so far: ${best || "none"}</span></div>` : ""}
+  </div>`;
+}
+function listenCard() {
+  const busy = lsn.state !== "idle", live = lsn.state === "live";
+  return `<section class="card i-guitar">
+    <div class="row between"><h3>Chord counter</h3><span class="mini">Guitar</span></div>
+    <p class="small muted">Pick the chords you'll play. The counter listens for each strum, names the chord and counts how many strums and how many times you played each one. A change is a switch from one chord to another, so in a one-minute test it's your score.</p>
+    <p class="kicker">Listen for</p>
+    <div class="row" role="group" aria-label="Chords to listen for">${Object.keys(CHORDS).map(c => `<button type="button" class="chip ${lsn.sel.includes(c) ? "on" : ""}" data-act="lsel" data-c="${c}" aria-pressed="${lsn.sel.includes(c)}" ${busy ? "disabled" : ""}>${c}</button>`).join("")}</div>
+    <div class="row"><span class="mini">One-minute pairs:</span>${PAIRS.map(p => `<button type="button" class="btn sm ghost" data-act="lpair" data-k="${p.join("-")}" ${busy ? "disabled" : ""}>${p[0]} ↔ ${p[1]}</button>`).join("")}</div>
+    <div class="row" role="group" aria-label="How long to listen"><span class="mini">Length:</span>
+      ${[[0, "Until I stop"], [60, "1 minute"], [120, "2 minutes"]].map(([s, t]) => `<button type="button" class="chip ${lsn.len === s ? "on" : ""}" data-act="llen" data-s="${s}" aria-pressed="${lsn.len === s}" ${busy ? "disabled" : ""}>${t}</button>`).join("")}</div>
+    <div class="row"><button class="btn primary" type="button" data-act="ltoggle" ${lsn.state === "file" ? "disabled" : ""}>${live ? "Stop listening" : "Listen live"}</button>
+      <label class="btn filebtn ${busy ? "off" : ""}">Analyse a recording<input type="file" accept="audio/*,video/*" data-act="lfile" hidden ${busy ? "disabled" : ""}></label></div>
+    ${lsn.msg ? `<p class="small warnmsg">${esc(lsn.msg)}</p>` : ""}
+    <div id="lsn-live">${lsnLive()}</div>
+    <details><summary class="small">How to get an accurate count</summary><ul class="small">
+      <li>Tune the guitar first. An out-of-tune chord can be heard as the wrong one.</li>
+      <li>Select only the chords you're playing. Two chords for a one-minute test is the most accurate.</li>
+      <li>Strum all the strings of the chord firmly; muted or half strums may be marked Unclear and don't count.</li>
+      <li>A quiet room helps. Turn the metronome off or use headphones so it isn't counted as a strum.</li>
+      <li>On claude.ai the browser blocks the microphone for this page. Record with your phone's voice recorder (or a video) and choose Analyse a recording. The live button works when index.html is opened directly in a browser.</li>
+    </ul></details>
+  </section>`;
+}
+function historyCard() {
+  const L = meta.listens || [];
+  if (!L.length) return `<section class="card"><h3>Counted sessions</h3><p class="muted small">Sessions the chord counter hears are kept here, with all-time totals per chord.</p></section>`;
+  const tot = {};
+  for (const e of L) for (const [n, p] of Object.entries(e.per || {})) { const t = tot[n] = tot[n] || { strums: 0, times: 0 }; t.strums += p.strums; t.times += p.times; }
+  const names = Object.keys(tot).sort((a, b) => tot[b].strums - tot[a].strums);
+  return `<section class="card"><h3>Counted sessions</h3>
+    <p class="kicker">All time</p>${countsTable({ per: tot, unclear: 0 }, names)}
+    <p class="kicker">Recent</p><div class="list">${L.slice(0, 12).map(e => {
+      const del = pendingDelete === e.id, parts = Object.entries(e.per || {}).map(([n, p]) => `${esc(n)} ${p.times}× (${p.strums} strums)`).join(" · ");
+      return `<div class="logrow i-guitar"><time>${fmtDate(e.date)}</time><span>${e.src === "file" ? "Recording" : "Live"} · ${clock(e.sec || 0)} · <b>${e.changes} changes</b><small>${parts || "No clear chords"}${e.unclear ? ` · ${e.unclear} unclear` : ""}</small></span>
+        <button class="btn sm ${del ? "danger" : "warn"}" type="button" data-act="dellsn" data-id="${esc(e.id)}">${del ? "Tap again to delete" : "Delete"}</button></div>`;
+    }).join("")}</div></section>`;
+}
+function practiceView() { return timerCard() + listenCard() + historyCard(); }
+
 // ---------- rendering ----------
 function render() {
   if (!meta) return;
   renderStats();
-  $("#tabs").innerHTML = TABS.map(([k, l]) => `<button type="button" role="tab" data-act="tab" data-t="${k}" aria-selected="${tab === k}">${l}</button>`).join("");
-  const v = { progress: progressView, lessons: lessonsView, log: logView, skills: skillsView, tips: tipsView, backup: backupView }[tab];
+  $("#tabs").innerHTML = TABS.map(([k, l]) => `<button type="button" role="tab" data-act="tab" data-t="${k}" aria-selected="${tab === k}">${l}${k === "practice" ? `<span id="tabtime">${timer.start ? " · " + timerText() : ""}</span>` : ""}</button>`).join("");
+  const v = { progress: progressView, practice: practiceView, lessons: lessonsView, log: logView, skills: skillsView, tips: tipsView, backup: backupView }[tab];
   $("#view").innerHTML = v();
 }
 function renderStats() {
@@ -682,7 +987,8 @@ function changeRow(p) {
   return `<div class="chg"><b>${p[0]} ↔ ${p[1]}</b>
     <label class="inline">Best in 1 minute<input type="number" min="0" max="200" inputmode="numeric" value="${b || ""}" placeholder="0" data-act="cbest" data-k="${k}"></label>
     <div class="bar" aria-hidden="true"><i style="width:${Math.min(100, b / 60 * 100)}%"></i></div>
-    <span class="mini">${b >= 60 ? "Automatic" : b >= 30 ? "Good, aim for 60" : "Aim for 30"}</span></div>`;
+    <span class="mini">${b >= 60 ? "Automatic" : b >= 30 ? "Good, aim for 60" : "Aim for 30"}</span>
+    <button class="btn sm inst" type="button" data-act="chgtest" data-k="${k}">Count for me</button></div>`;
 }
 function drillRow(d) {
   const b = drillBest(d), st = drillStage(d), top = d.ladder[d.ladder.length - 1], next = d.ladder.find(x => x > b) || top;
@@ -700,7 +1006,7 @@ function drillRow(d) {
 function lessonBody(l) {
   let h = "";
   if (l.chords?.length) h += `<h3>Chords</h3><p class="small muted">Rate each chord as you go. Stage 5 means you can switch to it on every beat.</p><div class="chords">${l.chords.map(chordCard).join("")}</div>`;
-  if (l.changes?.length) h += `<h3>One-minute changes</h3><p class="small muted">Set a 60-second timer and switch between the two chords as many times as you can, one strum per change. Count only clean changes and enter your best.</p><div class="list">${l.changes.map(changeRow).join("")}</div>`;
+  if (l.changes?.length) h += `<h3>One-minute changes</h3><p class="small muted">Switch between the two chords as many times as you can in 60 seconds, one strum per change. Count only clean changes and enter your best, or tap Count for me to let the chord counter time you and count.</p><div class="list">${l.changes.map(changeRow).join("")}</div>`;
   if (l.drills?.length) h += `<h3>${lessonInst === "drums" ? "Strokes and grooves" : "Drills"}</h3><p class="small muted">Start the click at the first tempo. When you play it cleanly 3 times in a row, tap that tempo and move up one step.</p><div class="list">${l.drills.map(drillRow).join("")}</div>`;
   return h;
 }
@@ -797,6 +1103,38 @@ document.addEventListener("click", async e => {
     meta.drills = { ...meta.drills, [d.id]: { best, updated: Date.now() } };
     save(); return;
   }
+  if (act === "tmode") { timer.mode = +el.dataset.m; timer.rang = false; tSave(); render(); return; }
+  if (act === "tgo") {
+    if (timer.start) { timer.acc += Date.now() - timer.start; timer.start = 0; }
+    else { if (timer.rang) { timer.acc = 0; timer.rang = false; } timer.start = Date.now(); audioCtx(); }
+    tSave(); render(); return;
+  }
+  if (act === "treset") { timer.acc = 0; timer.start = 0; timer.rang = false; tSave(); render(); return; }
+  if (act === "tlog") {
+    const min = Math.round(tElapsed() / 60000); if (min < 1) return;
+    await store.addLog({ id: uid(), inst: timer.inst, min, date: ymd(today()), skill: "", note: "Timed with the practice timer" });
+    timer.acc = 0; timer.start = 0; timer.rang = false; tSave();
+    toast(`Saved ${min} min of ${NAME[timer.inst].toLowerCase()} to the log.`); render(); return;
+  }
+  if (act === "lsel") { const c = el.dataset.c; lsn.sel = lsn.sel.includes(c) ? lsn.sel.filter(x => x !== c) : [...lsn.sel, c]; lsn.msg = ""; render(); return; }
+  if (act === "lpair") { lsn.sel = el.dataset.k.split("-"); lsn.len = 60; lsn.msg = ""; render(); return; }
+  if (act === "llen") { lsn.len = +el.dataset.s; render(); return; }
+  if (act === "ltoggle") { if (lsn.state === "live") listenStop(); else listenStart(); return; }
+  if (act === "lbest") {
+    meta.changes = { ...meta.changes, [el.dataset.k]: { best: +el.dataset.v, updated: Date.now() } };
+    toast(`Saved ${el.dataset.v} as your best for ${el.dataset.k.replace("-", " ↔ ")}.`); save(); return;
+  }
+  if (act === "chgtest") {
+    if (lsn.state === "idle") { lsn.sel = el.dataset.k.split("-"); lsn.len = 60; lsn.msg = ""; lsn.strums = []; lsn.src = ""; }
+    tab = "practice"; if (metro.on) metroStop(); render();
+    const c = $("#lsn-live"); if (c) c.closest(".card").scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
+  if (act === "dellsn") {
+    const id = el.dataset.id;
+    if (pendingDelete !== id) { pendingDelete = id; render(); return; }
+    pendingDelete = null; meta.listens = (meta.listens || []).filter(e => e.id !== id); save(); return;
+  }
   if (act === "mtoggle") { if (metro.on) metroStop(); else metroStart(); return; }
   if (act === "mbpm") { metro.bpm = clampBpm(metro.bpm + +el.dataset.d); syncMetro(); return; }
   if (act === "mplay") { metroStart(+el.dataset.bpm); window.scrollTo({ top: $("#metro-bpm").getBoundingClientRect().top + window.scrollY - 80, behavior: "smooth" }); return; }
@@ -850,6 +1188,8 @@ document.addEventListener("change", e => {
     const v = Math.max(0, Math.min(200, Math.round(+el.value) || 0));
     meta.changes = { ...meta.changes, [el.dataset.k]: { best: v, updated: Date.now() } }; save(); return;
   }
+  if (el.dataset.act === "tinst") { timer.inst = el.value; tSave(); render(); return; }
+  if (el.dataset.act === "lfile") { const f = el.files && el.files[0]; el.value = ""; analyseFile(f); return; }
   if (el.dataset.act === "mset") { metro.bpm = clampBpm(+el.value); syncMetro(); return; }
   if (el.dataset.act === "goal") {
     const v = Math.max(0, Math.min(1000, Math.round(+el.value) || 0));
