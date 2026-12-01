@@ -52,6 +52,12 @@ header { display: flex; flex-direction: column; gap: 12px; }
 @media (max-width: 520px) { .stats { grid-template-columns: 1fr; } }
 .note { background: var(--surface); border: 1px dashed var(--line); padding: 10px 14px; border-radius: 10px; color: var(--muted); font-size: .92rem; }
 
+.seg { display: inline-flex; align-self: flex-start; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 3px; gap: 2px; }
+.seg button { font: 600 1.05rem var(--display); letter-spacing: .06em; text-transform: uppercase; border: 0; border-radius: 999px; padding: 8px 18px;
+  background: transparent; color: var(--muted); cursor: pointer; min-height: 40px; }
+.seg button.on { background: var(--i, var(--ink)); color: var(--surface); }
+body.i-guitar header h1, body.i-drums header h1 { color: var(--i); }
+.cards.one { grid-template-columns: 1fr; }
 nav.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); overflow-x: auto; }
 nav.tabs button { background: none; border: 0; border-bottom: 3px solid transparent; padding: 8px 12px 7px; cursor: pointer;
   font: 600 1.05rem var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
@@ -174,6 +180,7 @@ label.btn:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
     <a class="back" href="https://claude.ai/artifact/N85KsQxGujNLSwSM2wHXDF" target="_blank" rel="noopener">&larr; Life OS</a>
     <h1>Guitar &amp; Drums</h1>
     <p class="muted">Your progress on each instrument: what you can play, what to learn next, and how much you practise.</p>
+    <div class="seg" role="group" aria-label="Instrument" id="focus"></div>
     <div class="stats" id="stats"></div>
   </header>
   <p class="note" id="note" hidden></p>
@@ -425,6 +432,16 @@ const CURRICULUM = {
 
 let meta = null, logs = [], store = null, tab = "progress", pendingDelete = null, restoreArmed = false, restoreDraft = "", toastT;
 let lessonInst = "guitar", openLesson = "auto", drumWhere = "all";
+// Instrument switch: "guitar", "drums" or "both". Every tab shows only the chosen instrument; remembered in this browser.
+const FOCUS = [["guitar", "Guitar"], ["drums", "Drums"], ["both", "Both"]];
+let focus = "both";
+try { const f = localStorage.getItem("mp.focus"); if (FOCUS.some(([k]) => k === f)) focus = f; } catch {}
+const FI = () => focus === "both" ? INSTS : [focus];
+function setFocus(f) {
+  focus = f; try { localStorage.setItem("mp.focus", f); } catch {}
+  if (f !== "both") { lessonInst = f; timer.inst = f; }
+  openLesson = "auto";
+}
 const WHERE = { all: "All lessons", pad: "Practice pad", kit: "Drum kit" };
 const WHERE_TAG = { pad: "Practice pad", kit: "Drum kit", both: "Pad or kit" };
 // Deep links: #guitar, #drums and #pad open the Lessons tab (Life OS habits link here).
@@ -432,6 +449,7 @@ function applyHash() {
   const h = (location.hash || "").slice(1);
   if (h === "guitar" || h === "drums" || h === "pad") {
     tab = "lessons"; lessonInst = h === "guitar" ? "guitar" : "drums"; drumWhere = h === "pad" ? "pad" : "all"; openLesson = "auto";
+    focus = lessonInst; try { localStorage.setItem("mp.focus", focus); } catch {}
   }
   if (h === "practice" || h === "timer") tab = "practice";
 }
@@ -598,7 +616,7 @@ function timerCard() {
     <div class="row" role="group" aria-label="Timer length">${TMODES.map(m => `<button type="button" class="chip ${m === timer.mode ? "on" : ""}" data-act="tmode" data-m="${m}" aria-pressed="${m === timer.mode}">${m ? m + " min" : "Stopwatch"}</button>`).join("")}</div>
     <div class="row"><button class="btn primary" type="button" data-act="tgo">${run ? "Pause" : el && !timer.rang ? "Resume" : "Start"}</button>
       <button class="btn" type="button" data-act="treset" ${el ? "" : "disabled"}>Reset</button>
-      <select data-act="tinst" class="auto" aria-label="Instrument you're practising">${INSTS.map(i => `<option value="${i}" ${i === timer.inst ? "selected" : ""}>${NAME[i]}</option>`).join("")}</select></div>
+      ${focus !== "both" ? "" : `<select data-act="tinst" class="auto" aria-label="Instrument you're practising">${INSTS.map(i => `<option value="${i}" ${i === timer.inst ? "selected" : ""}>${NAME[i]}</option>`).join("")}</select>`}</div>
     ${!run && mins >= 1 ? `<div class="row"><button class="btn inst" type="button" data-act="tlog">Save ${mins} min of ${NAME[timer.inst].toLowerCase()} to the log</button></div>` : ""}
   </section>`;
 }
@@ -896,22 +914,28 @@ function historyCard() {
         <button class="btn sm ${del ? "danger" : "warn"}" type="button" data-act="dellsn" data-id="${esc(e.id)}">${del ? "Tap again to delete" : "Delete"}</button></div>`;
     }).join("")}</div></section>`;
 }
-function practiceView() { return timerCard() + listenCard() + historyCard(); }
+function practiceView() {
+  if (focus === "drums") return timerCard() + `<p class="note">The chord counter is for guitar. Switch to Guitar at the top to use it.</p>`;
+  return timerCard() + listenCard() + historyCard();
+}
 
 // ---------- rendering ----------
 function render() {
   if (!meta) return;
   renderStats();
+  if (focus !== "both") { lessonInst = focus; timer.inst = focus; }
+  document.body.className = focus === "both" ? "" : "i-" + focus;
+  $("#focus").innerHTML = FOCUS.map(([k, t]) => `<button type="button" class="${k === focus ? "on" : ""} ${k === "both" ? "" : "i-" + k}" data-act="focus" data-f="${k}" aria-pressed="${k === focus}">${t}</button>`).join("");
   $("#tabs").innerHTML = TABS.map(([k, l]) => `<button type="button" role="tab" data-act="tab" data-t="${k}" aria-selected="${tab === k}">${l}${k === "practice" ? `<span id="tabtime">${timer.start ? " · " + timerText() : ""}</span>` : ""}</button>`).join("");
   const v = { progress: progressView, practice: practiceView, lessons: lessonsView, log: logView, skills: skillsView, tips: tipsView, backup: backupView }[tab];
   $("#view").innerHTML = v();
 }
 function renderStats() {
   const [a, b] = weekRange(0);
-  const wk = INSTS.reduce((n, i) => n + minutesOn(i, a, b), 0);
+  const wk = FI().reduce((n, i) => n + minutesOn(i, a, b), 0);
   const fromDay = ymd(addDays(today(), -13));
-  const days = new Set(logs.filter(l => l.date >= fromDay && +l.min > 0).map(l => l.date)).size;
-  const atTarget = allSkills().filter(s => s.stage >= 4).length;
+  const days = new Set(logs.filter(l => FI().includes(l.inst) && l.date >= fromDay && +l.min > 0).map(l => l.date)).size;
+  const atTarget = FI().flatMap(skills).filter(s => s.stage >= 4).length;
   $("#stats").innerHTML = `<div class="stat"><b>${wk} min</b><span>Practised this week</span></div>` +
     `<div class="stat"><b>${days} / 14</b><span>Days practised (14 days)</span></div>` +
     `<div class="stat"><b>${atTarget}</b><span>Skills at target tempo or better</span></div>`;
@@ -935,34 +959,35 @@ function instCard(i) {
 }
 function chart() {
   const weeks = [...Array(8)].map((_, k) => { const [a, b] = weekRange(k - 7); return { label: fmtDate(a), g: minutesOn("guitar", a, b), d: minutesOn("drums", a, b) }; });
-  const max = Math.max(60, ...weeks.flatMap(w => [w.g, w.d]));
+  const show = { g: FI().includes("guitar"), d: FI().includes("drums") };
+  const max = Math.max(60, ...weeks.flatMap(w => [show.g ? w.g : 0, show.d ? w.d : 0]));
   const h = m => (m / max * 100).toFixed(1) + "%";
   return `<div class="chart" role="img" aria-label="Minutes per week, last 8 weeks">${weeks.map(w => `<div class="wk">
-      <div class="bars"><i class="g" style="height:${h(w.g)}" title="Guitar ${w.g} min"></i><i class="d" style="height:${h(w.d)}" title="Drums ${w.d} min"></i></div>
+      <div class="bars">${show.g ? `<i class="g" style="height:${h(w.g)}" title="Guitar ${w.g} min"></i>` : ""}${show.d ? `<i class="d" style="height:${h(w.d)}" title="Drums ${w.d} min"></i>` : ""}</div>
       <span>${w.label}</span></div>`).join("")}</div>
-    <p class="small muted"><span class="sw i-guitar"></span>Guitar<span class="sw i-drums"></span>Drums · minutes per week</p>`;
+    <p class="small muted">${show.g ? `<span class="sw i-guitar"></span>Guitar` : ""}${show.d ? `<span class="sw i-drums"></span>Drums` : ""} · minutes per week</p>`;
 }
 function progressView() {
-  const dueAll = INSTS.flatMap(i => dueSkills(i).map(s => ({ ...s, inst: i })));
-  return `<div class="cards">${INSTS.map(instCard).join("")}</div>
+  const dueAll = FI().flatMap(i => dueSkills(i).map(s => ({ ...s, inst: i })));
+  return `<div class="cards ${focus === "both" ? "" : "one"}">${FI().map(instCard).join("")}</div>
     <section class="card"><h3>Minutes per week</h3>${chart()}</section>
     <section class="card"><h3>Due for review</h3>${dueAll.length
       ? `<p class="small muted">A skill comes back for review when it has not been practised for a while, based on its stage.</p>
          <div class="list">${dueAll.map(s => `<div class="logrow i-${s.inst}"><span>${NAME[s.inst]}</span><span>${esc(s.name)}<small>${STAGES[s.stage]}</small></span><button class="btn sm" type="button" data-act="tab" data-t="skills">Open</button></div>`).join("")}</div>`
       : `<p class="muted">Nothing due. Keep practising.</p>`}</section>
     <section class="card"><h3>Weekly goals</h3><div class="form">
-      ${INSTS.map(i => `<label>${NAME[i]} minutes per week<input type="number" min="0" max="1000" step="5" value="${meta.goals[i]}" data-act="goal" data-i="${i}"></label>`).join("")}
+      ${FI().map(i => `<label>${NAME[i]} minutes per week<input type="number" min="0" max="1000" step="5" value="${meta.goals[i]}" data-act="goal" data-i="${i}"></label>`).join("")}
     </div></section>`;
 }
 function skillOptions() {
-  return `<option value="">No specific skill</option>` + INSTS.map(i => `<optgroup label="${NAME[i]}">${skills(i).map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("")}</optgroup>`).join("");
+  return `<option value="">No specific skill</option>` + FI().map(i => `<optgroup label="${NAME[i]}">${skills(i).map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("")}</optgroup>`).join("");
 }
 function logView() {
-  const recent = [...logs].sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0).slice(0, 30);
+  const recent = logs.filter(l => FI().includes(l.inst)).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0).slice(0, 30);
   return `<form class="card" id="logform" data-act="savelog">
-      <h3>Log a practice session</h3>
+      <h3>Log a ${focus === "both" ? "practice" : NAME[focus].toLowerCase()} session</h3>
       <div class="form">
-        <label>Instrument<select name="inst">${INSTS.map(i => `<option value="${i}">${NAME[i]}</option>`).join("")}</select></label>
+        ${focus === "both" ? `<label>Instrument<select name="inst">${INSTS.map(i => `<option value="${i}">${NAME[i]}</option>`).join("")}</select></label>` : `<input type="hidden" name="inst" value="${focus}">`}
         <label>Minutes<input type="number" name="min" min="1" max="600" value="30" required></label>
         <label>Date<input type="date" name="date" value="${ymd(today())}" required></label>
         <label>Worked on<select name="skill">${skillOptions()}</select></label>
@@ -991,12 +1016,12 @@ function skillRow(s) {
   </div>`;
 }
 function skillsView() {
-  return INSTS.map(i => `<section class="skillgroup i-${i}"><h2>${NAME[i]}</h2>
+  return FI().map(i => `<section class="skillgroup i-${i}"><h2>${NAME[i]}</h2>
       ${skills(i).map(skillRow).join("")}</section>`).join("") +
     `<form class="card" id="addskill" data-act="addskill">
       <h3>Add your own skill</h3>
       <div class="form">
-        <label>Instrument<select name="inst">${INSTS.map(i => `<option value="${i}">${NAME[i]}</option>`).join("")}</select></label>
+        ${focus === "both" ? `<label>Instrument<select name="inst">${INSTS.map(i => `<option value="${i}">${NAME[i]}</option>`).join("")}</select></label>` : `<input type="hidden" name="inst" value="${focus}">`}
         <label>Skill<input type="text" name="name" maxlength="60" placeholder="e.g. Hammer-ons" required></label>
       </div>
       <div class="row"><button class="btn primary" type="submit">Add skill</button></div>
@@ -1084,7 +1109,7 @@ function lessonsView() {
   const ls = LESSONS[lessonInst].map((l, n) => [l, n + 1]).filter(([l]) => fits(l));
   if (openLesson === "auto") openLesson = ((ls.find(([l]) => lessonPct(l) < 100) || ls[0]) || [{}])[0].id;
   return metroBar() +
-    `<div class="row" role="group" aria-label="Instrument">${INSTS.map(i => `<button type="button" class="btn ${i === lessonInst ? "primary" : ""}" data-act="linst" data-i="${i}" aria-pressed="${i === lessonInst}">${NAME[i]}</button>`).join("")}</div>` +
+    (focus !== "both" ? "" : `<div class="row" role="group" aria-label="Instrument">${INSTS.map(i => `<button type="button" class="btn ${i === lessonInst ? "primary" : ""}" data-act="linst" data-i="${i}" aria-pressed="${i === lessonInst}">${NAME[i]}</button>`).join("")}</div>`) +
     (drums ? `<div class="row" role="group" aria-label="Where you practise"><span class="mini">Show:</span>${Object.entries(WHERE).map(([k, t]) => `<button type="button" class="chip i-drums ${k === drumWhere ? "on" : ""}" data-act="lwhere" data-w="${k}" aria-pressed="${k === drumWhere}">${t}</button>`).join("")}</div>
       ${drumWhere === "pad" ? `<p class="small muted">Everything here works at home with a practice pad, your knees and your feet on the floor. Strokes and rudiments are the same on a pad and a drum.</p>` : ""}` : "") +
     ls.map(([l, n]) => lessonCard(l, n)).join("");
@@ -1093,14 +1118,14 @@ function lessonsView() {
 // ---------- tips view ----------
 function tipsView() {
   const links = [
-    ["JustinGuitar: free beginner guitar course", "https://www.justinguitar.com/"],
-    ["Beginner guitar lessons on YouTube", YT("JustinGuitar beginner guitar course lesson 1")],
-    ["One-minute changes explained", YT("one minute changes guitar justin")],
-    ["Beginner drum lessons on YouTube", YT("drumeo first drum lesson beginner")],
-    ["The 40 essential drum rudiments", YT("40 essential drum rudiments")],
-    ["Backing tracks to jam over", YT("A minor backing track slow")],
-  ];
-  return TIPS.map(t => `<section class="card tips ${t.inst ? "i-" + t.inst : ""}"><h3>${esc(t.title)}</h3><ul>${t.items.map(x => `<li>${x}</li>`).join("")}</ul></section>`).join("") +
+    ["guitar", "JustinGuitar: free beginner guitar course", "https://www.justinguitar.com/"],
+    ["guitar", "Beginner guitar lessons on YouTube", YT("JustinGuitar beginner guitar course lesson 1")],
+    ["guitar", "One-minute changes explained", YT("one minute changes guitar justin")],
+    ["drums", "Beginner drum lessons on YouTube", YT("drumeo first drum lesson beginner")],
+    ["drums", "The 40 essential drum rudiments", YT("40 essential drum rudiments")],
+    [null, "Backing tracks to jam over", YT("A minor backing track slow")],
+  ].filter(([i]) => !i || FI().includes(i)).map(([, t, u]) => [t, u]);
+  return TIPS.filter(t => !t.inst || FI().includes(t.inst)).map(t => `<section class="card tips ${t.inst ? "i-" + t.inst : ""}"><h3>${esc(t.title)}</h3><ul>${t.items.map(x => `<li>${x}</li>`).join("")}</ul></section>`).join("") +
     `<section class="card tips"><h3>Tempo guide</h3>
       <div class="tempos">${[["Slow ballad", "60–80"], ["Pop", "90–120"], ["Rock", "110–140"], ["Dance", "120–128"], ["Punk", "160+"]].map(([a, b]) => `<div><b>${b}</b><span>${a}</span></div>`).join("")}</div>
       <p class="small muted">BPM = beats per minute. Most beginner goals in the lessons stop around 100–120, the speed of a typical pop or rock song.</p></section>` +
@@ -1146,6 +1171,7 @@ document.addEventListener("click", async e => {
     if (tab !== "lessons" && metro.on) metroStop();
     render(); window.scrollTo({ top: 0 }); return;
   }
+  if (act === "focus") { setFocus(el.dataset.f); pendingDelete = null; if (tab !== "lessons" && metro.on) metroStop(); render(); return; }
   if (act === "linst") { lessonInst = el.dataset.i; openLesson = "auto"; render(); return; }
   if (act === "lwhere") { drumWhere = el.dataset.w; openLesson = "auto"; render(); return; }
   if (act === "lopen") { openLesson = openLesson === el.dataset.id ? null : el.dataset.id; render(); return; }

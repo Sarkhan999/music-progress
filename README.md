@@ -6,6 +6,8 @@ Live page: https://claude.ai/artifact/6QTa6aYS9D1NUdgvu4Dewf
 
 ## Tabs
 
+**Guitar / Drums / Both switch** at the top: every tab, and the numbers above them, show only the chosen instrument (Progress, Practice, Lessons, Log, Skills, Tips). The chord counter appears for Guitar and Both. The choice is remembered in this browser; `#guitar` opens Guitar, `#drums` and `#pad` open Drums.
+
 - **Progress**: one card per instrument with overall progress, lesson progress, minutes this week against your weekly goal, practice streak and what to learn next. Below: minutes per week for the last 8 weeks, skills due for review, and your weekly goals.
 - **Practice**: a practice timer and a chord counter.
   - **Timer**: stopwatch or a 1, 5, 10, 15, 20 or 30-minute countdown that chimes at the end. It keeps running on other tabs (the tab label shows the time) and after a reload. When paused, **Save … min to the log** records the session.
