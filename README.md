@@ -6,7 +6,7 @@ Live page: https://claude.ai/artifact/6QTa6aYS9D1NUdgvu4Dewf
 
 ## Tabs
 
-**Guitar / Drums / Both switch** at the top: every tab, and the numbers above them, show only the chosen instrument (Progress, Practice, Lessons, Log, Skills, Tips). The chord counter appears for Guitar and Both. The choice is remembered in this browser; `#guitar` opens Guitar, `#drums` and `#pad` open Drums.
+**Guitar / Drums / Both switch** at the top (Guitar by default): every tab, and the numbers above them, show only the chosen instrument (Progress, Practice, Lessons, Log, Skills, Tips). The chord counter appears for Guitar and Both. The choice is remembered in this browser; `#guitar` opens Guitar, `#drums` and `#pad` open Drums.
 
 - **Progress**: one card per instrument with overall progress, lesson progress, minutes this week against your weekly goal, practice streak and what to learn next. Below: minutes per week for the last 8 weeks, skills due for review, and your weekly goals.
 - **Practice**: a practice timer and a chord counter.
@@ -15,6 +15,7 @@ Live page: https://claude.ai/artifact/6QTa6aYS9D1NUdgvu4Dewf
   - **Listen live** uses the microphone. On claude.ai the page's frame blocks the microphone, so there you record with your phone's voice recorder (or a video) and use **Analyse a recording**. Live listening works when `index.html` is opened directly in a browser.
   - **Video fallback**: if a video's sound can't be decoded directly (some iPhone .mov files), the page offers **Start analysing**: it plays the video silently and listens to it, which takes as long as the video. Everything runs in the browser; recordings are never uploaded and no Claude tokens are used.
   - Each one-minute change in Lessons has a **Count for me** button that opens the counter set to that pair and 1 minute. Deep links `#practice` and `#timer` open the tab.
+  - **Stroke check** (drums, Practice tab on Drums or Both): record a run of strokes on a pad or drum (live, a recording or a phone video) and get a score out of 100 with sub-scores for timing (against a local pulse), even volume, accent contrast, left/right hand balance (including the second note of doubles) and tempo against your target, plus charts of timing and volume per hit and tips on what to work on. Exercises: single strokes (8ths, 16ths), doubles, accents and taps, paradiddle, accent grid, triplets and free play. Drills with a preset have a **Check my strokes** button in Lessons. Scores are kept under **Stroke scores** with your best per exercise.
 - **Lessons**: step-by-step lessons with a built-in metronome (4/4, accent on beat 1).
   - Guitar: first chords, strumming patterns, more open chords, barre and power chords, picking and scales.
   - Drums: strokes, essential rudiments, first beats, fills and feel, plus four **practice pad** lessons for home: a daily 15-minute pad routine, feet without a kit, beats on the pad (pad + knee + floor taps) and fills on the pad. **Show: Practice pad / Drum kit** filters the list; strokes and rudiments count for both.

@@ -168,6 +168,9 @@ label.btn:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 .ctable th, .ctable td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--line); }
 .ctable th { font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .ctable th:first-child, .ctable td:first-child { text-align: left; }
+.stkfig { width: 100%; height: 80px; display: block; background: var(--surface); border-radius: 6px; }
+.stkfig.short { height: 60px; }
+.tiplist { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 4px; }
 .warnmsg { color: var(--warn); }
 .where { align-self: flex-start; font: 600 .7rem var(--body); text-transform: uppercase; letter-spacing: .07em; padding: 1px 8px; border-radius: 999px;
   background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
@@ -434,11 +437,11 @@ let meta = null, logs = [], store = null, tab = "progress", pendingDelete = null
 let lessonInst = "guitar", openLesson = "auto", drumWhere = "all";
 // Instrument switch: "guitar", "drums" or "both". Every tab shows only the chosen instrument; remembered in this browser.
 const FOCUS = [["guitar", "Guitar"], ["drums", "Drums"], ["both", "Both"]];
-let focus = "both";
-try { const f = localStorage.getItem("mp.focus"); if (FOCUS.some(([k]) => k === f)) focus = f; } catch {}
+let focus = "guitar";
+try { const f = localStorage.getItem("mp.inst"); if (FOCUS.some(([k]) => k === f)) focus = f; } catch {}
 const FI = () => focus === "both" ? INSTS : [focus];
 function setFocus(f) {
-  focus = f; try { localStorage.setItem("mp.focus", f); } catch {}
+  focus = f; try { localStorage.setItem("mp.inst", f); } catch {}
   if (f !== "both") { lessonInst = f; timer.inst = f; }
   openLesson = "auto";
 }
@@ -449,7 +452,7 @@ function applyHash() {
   const h = (location.hash || "").slice(1);
   if (h === "guitar" || h === "drums" || h === "pad") {
     tab = "lessons"; lessonInst = h === "guitar" ? "guitar" : "drums"; drumWhere = h === "pad" ? "pad" : "all"; openLesson = "auto";
-    focus = lessonInst; try { localStorage.setItem("mp.focus", focus); } catch {}
+    focus = lessonInst; try { localStorage.setItem("mp.inst", focus); } catch {}
   }
   if (h === "practice" || h === "timer") tab = "practice";
 }
@@ -472,13 +475,13 @@ function toast(m) { note(m); clearTimeout(toastT); toastT = setTimeout(() => not
 function defaults() {
   const skills = {};
   for (const i of INSTS) skills[i] = CURRICULUM[i].map(([name, tip], n) => ({ id: i + "-" + n, name, tip, stage: 0, updated: null }));
-  return { v: 1, skills, goals: { guitar: 90, drums: 90 }, drills: {}, chords: {}, changes: {}, listens: [] };
+  return { v: 1, skills, goals: { guitar: 90, drums: 90 }, drills: {}, chords: {}, changes: {}, listens: [], strokes: [] };
 }
 function normalize(d) {
   const base = defaults();
   return { ...base, ...d, skills: { guitar: d.skills?.guitar || base.skills.guitar, drums: d.skills?.drums || base.skills.drums },
     goals: { ...base.goals, ...(d.goals || {}) },
-    drills: { ...(d.drills || {}) }, chords: { ...(d.chords || {}) }, changes: { ...(d.changes || {}) }, listens: Array.isArray(d.listens) ? d.listens : [] };
+    drills: { ...(d.drills || {}) }, chords: { ...(d.chords || {}) }, changes: { ...(d.changes || {}) }, listens: Array.isArray(d.listens) ? d.listens : [], strokes: Array.isArray(d.strokes) ? d.strokes : [] };
 }
 function cloudStore(db, uid) {
   const root = db.doc("data/users/" + uid + "/music"), col = root.collection("logs");
@@ -606,6 +609,7 @@ function timerTick() {
   const d = $("#tclock"); if (d) d.textContent = timerText();
   const tt = $("#tabtime"); if (tt) tt.textContent = timer.start ? " · " + timerText() : "";
   if (lsn.state === "live") lsnTick();
+  if (stk.state === "live") stkTick();
 }
 setInterval(timerTick, 250);
 function timerCard() {
@@ -914,9 +918,248 @@ function historyCard() {
         <button class="btn sm ${del ? "danger" : "warn"}" type="button" data-act="dellsn" data-id="${esc(e.id)}">${del ? "Tap again to delete" : "Delete"}</button></div>`;
     }).join("")}</div></section>`;
 }
+// ---------- stroke check (drums) ----------
+// Records strokes on a pad or drum, finds every hit and scores timing, steadiness, evenness, accents, hand balance and tempo.
+// p: sticking from the first note ("R"/"L", ">" before a note = accent); npb: notes per beat. Start each take on the pattern's first note.
+const STROKE_EX = {
+  "d-s8": { name: "Single strokes, 8ths", p: "R L", npb: 2 },
+  "d-s16": { name: "Single strokes, 16ths", p: "R L", npb: 4 },
+  "d-dbl": { name: "Double strokes", p: "R R L L", npb: 4 },
+  "d-acc": { name: "Accents and taps", p: ">R L R L >L R L R", npb: 2 },
+  "d-para": { name: "Single paradiddle", p: ">R L R R >L R L L", npb: 4 },
+  "p-accgrid": { name: "Accent grid", p: ">R L R L R >L R L R L >R L R L R >L", npb: 4 },
+  "p-trip": { name: "Triplets", p: ">R L L >R L L", npb: 3 },
+  free: { name: "Free play (any sticking)", p: "", npb: 0 },
+};
+const stk = { ex: "d-s16", bpm: 80, npb: 4, len: 30, state: "idle", msg: "", res: null, t0: 0, sec: 0, vidDur: 0, fileName: "" };
+let stkCap = null;
+const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
+const clamp100 = v => Math.max(0, Math.min(100, Math.round(v)));
+function stkNextBpm(id) { const d = allDrills().find(x => x.id === id); return d ? (d.ladder.find(x => x > drillBest(d)) || d.ladder[d.ladder.length - 1]) : metro.bpm; }
+function findHits(x, sr) {
+  const H = Math.max(1, Math.round(sr * 0.004)), nF = Math.floor(x.length / H), e = new Float32Array(nF);
+  for (let f = 0; f < nF; f++) { let s = 0; for (let i = f * H; i < (f + 1) * H; i++) { const d = x[i] - (i ? x[i - 1] : 0); s += d * d; } e[f] = Math.sqrt(s / H); }
+  const sorted = Array.from(e).sort((a, b) => a - b), noise = sorted[Math.floor(nF * 0.1)] || 0, top = sorted[Math.floor(nF * 0.998)] || 0;
+  const thr = Math.max(noise * 5, top * 0.05, 2e-4), refr = Math.round(0.045 / 0.004), hits = [];
+  let last = -1e9;
+  for (let f = 8; f < nF; f++) {
+    if (e[f] < thr || f - last < refr) continue;
+    let mn = Infinity; for (let j = f - 8; j < f; j++) mn = Math.min(mn, e[j]);
+    if (e[f] < mn * 3) continue;
+    let pk = 0; const a = (f - 1) * H, b = Math.min(x.length, f * H + Math.round(sr * 0.015));
+    for (let i = a; i < b; i++) pk = Math.max(pk, Math.abs(x[i]));
+    let t0 = a; while (t0 < b && Math.abs(x[t0]) < pk * 0.25) t0++;
+    hits.push({ t: t0 / sr, db: 20 * Math.log10(pk + 1e-9) });
+    last = f;
+  }
+  return hits;
+}
+function fitLine(pts) { // least squares t = a + b k
+  const n = pts.length; let sk = 0, st = 0, skk = 0, skt = 0;
+  for (const [k, t] of pts) { sk += k; st += t; skk += k * k; skt += k * t; }
+  const b = (n * skt - sk * st) / ((n * skk - sk * sk) || 1); return { b, a: (st - b * sk) / n };
+}
+function analyseStrokes(x, sr, exId, bpmT, npbFree) {
+  const ex = STROKE_EX[exId] || STROKE_EX.free, npb = ex.npb || npbFree || 2, hits = findHits(x, sr);
+  if (hits.length < 8) return { err: `Only ${hits.length} hit${hits.length === 1 ? "" : "s"} heard. Play at least 8 strokes, closer to the microphone.` };
+  const iois = hits.slice(1).map((h, i) => h.t - hits[i].t), med = median(iois);
+  let seg = 0, k = 0; hits[0].seg = 0; hits[0].k = 0;
+  for (let i = 1; i < hits.length; i++) {
+    const g = iois[i - 1];
+    if (g > 3.5 * med) { seg++; k = 0; } else k += Math.max(1, Math.round(g / med));
+    hits[i].seg = seg; hits[i].k = k;
+  }
+  const segs = [...Array(seg + 1)].map((_, s) => hits.filter(h => h.seg === s)).filter(s => s.length >= 4);
+  if (!segs.length) return { err: "The hits were too spread out to measure. Play a steady run of strokes without stopping." };
+  let slopeSum = 0, slopeN = 0;
+  for (const s of segs) {
+    const { b } = fitLine(s.map(h => [h.k, h.t]));
+    // timing error against a local pulse (±6 hits), so a gradual speed-up counts only in the tempo score
+    s.forEach((h, i) => {
+      const w = s.slice(Math.max(0, Math.min(i - 6, s.length - 13)), Math.max(i + 7, 13)), f = fitLine(w.map(q => [q.k, q.t]));
+      h.e = (h.t - (f.a + f.b * h.k)) * 1000;
+    });
+    slopeSum += b * s.length; slopeN += s.length;
+  }
+  const timed = hits.filter(h => h.e !== undefined), noteSec = slopeSum / slopeN, bpm = 60 / (noteSec * npb);
+  const rms = Math.sqrt(timed.reduce((s, h) => s + h.e * h.e, 0) / timed.length);
+  const longest = segs.reduce((a, b) => b.length > a.length ? b : a), half = longest.length >> 1;
+  let bpm1 = bpm, bpm2 = bpm;
+  if (longest.length >= 12) { bpm1 = 60 / (fitLine(longest.slice(0, half).map(h => [h.k, h.t])).b * npb); bpm2 = 60 / (fitLine(longest.slice(half).map(h => [h.k, h.t])).b * npb); }
+  // sticking, accents
+  const tok = ex.p ? ex.p.split(/\s+/).map(s => ({ h: s.replace(">", ""), acc: s.startsWith(">") })) : [];
+  for (const h of hits) if (tok.length) { const t = tok[h.k % tok.length]; h.hand = t.h; h.acc = t.acc; }
+  const mean = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0;
+  const groups = tok.some(t => t.acc) ? [hits.filter(h => h.acc), hits.filter(h => !h.acc)] : [hits];
+  let ss = 0, n = 0; for (const g of groups) { const m = mean(g.map(h => h.db)); for (const h of g) { ss += (h.db - m) ** 2; n++; } }
+  const sd = Math.sqrt(ss / n);
+  const contrast = groups.length === 2 && groups[0].length && groups[1].length ? mean(groups[0].map(h => h.db)) - mean(groups[1].map(h => h.db)) : null;
+  let dbDiff = null, msDiff = null, dblDiff = null;
+  if (tok.length) {
+    const taps = hits.filter(h => !h.acc), R = taps.filter(h => h.hand === "R"), L = taps.filter(h => h.hand === "L");
+    if (R.length >= 3 && L.length >= 3) {
+      dbDiff = mean(L.map(h => h.db)) - mean(R.map(h => h.db));
+      msDiff = mean(L.filter(h => h.e !== undefined).map(h => h.e)) - mean(R.filter(h => h.e !== undefined).map(h => h.e));
+    }
+    // second note of a double (same hand as the note before it in the pattern)
+    const second = hits.filter(h => { const i = h.k % tok.length; return !h.acc && tok[i].h === tok[(i - 1 + tok.length) % tok.length].h; });
+    const first = hits.filter(h => { const i = h.k % tok.length, j = (i + 1) % tok.length; return !h.acc && tok[i].h === tok[j].h; });
+    if (second.length >= 3 && first.length >= 3) dblDiff = mean(second.map(h => h.db)) - mean(first.map(h => h.db));
+  }
+  const sub = [];
+  sub.push(["timing", "Timing", clamp100(100 - (rms - 5) * 3), `Hits land within ±${Math.round(rms)} ms of a steady pulse on average.`]);
+  sub.push(["even", contrast !== null ? "Even taps and accents" : "Even volume", clamp100(100 - (sd - 1) * 20), `Volume varies by about ±${sd.toFixed(1)} dB${contrast !== null ? " within the accents and within the taps" : ""}.`]);
+  if (contrast !== null) sub.push(["accent", "Accent contrast", clamp100(contrast / 8 * 100), `Accents are ${contrast.toFixed(1)} dB louder than taps (aim for 8 or more).`]);
+  if (dbDiff !== null) sub.push(["balance", "Hand balance", clamp100(100 - Math.abs(dbDiff) * 15 - Math.abs(msDiff) * 3 - (dblDiff !== null ? Math.max(0, -dblDiff - 1) * 8 : 0)),
+    `Left hand is ${Math.abs(dbDiff).toFixed(1)} dB ${dbDiff < 0 ? "quieter" : "louder"} and ${Math.abs(msDiff).toFixed(0)} ms ${msDiff > 0 ? "later" : "earlier"} than the right${dblDiff !== null ? `; second notes of doubles are ${Math.abs(dblDiff).toFixed(1)} dB ${dblDiff < 0 ? "quieter" : "louder"}` : ""}.`]);
+  const drift = (bpm2 - bpm1) / bpm * 100;
+  if (bpmT) { const off = (bpm - bpmT) / bpmT * 100; sub.push(["tempo", "Tempo", clamp100(100 - Math.abs(off) * 6 - Math.max(0, Math.abs(drift) - 1) * 5), `You played at ${Math.round(bpm)} BPM (target ${bpmT})${Math.abs(drift) >= 2 ? `, ${drift > 0 ? "speeding up" : "slowing down"} from ${Math.round(bpm1)} to ${Math.round(bpm2)}` : ", steady from start to end"}.`]); }
+  const W = { timing: 40, even: 20, accent: 25, balance: 15, tempo: 15 };
+  const score = Math.round(sub.reduce((s, x) => s + x[2] * W[x[0]], 0) / sub.reduce((s, x) => s + W[x[0]], 0));
+  const tips = [];
+  if (rms > 15) tips.push(`Your hits wander by ±${Math.round(rms)} ms. Drop the click 10 BPM and count out loud until it feels easy.`);
+  if (bpmT && Math.abs(drift) >= 3) tips.push(drift > 0 ? "You sped up during the take. Listen for the click on every beat; think 'lay back'." : "You slowed down during the take. Keep the arms loose; tension makes you drag.");
+  if (bpmT && Math.abs(bpm - bpmT) / bpmT > 0.04) tips.push(`You were ${bpm > bpmT ? "faster" : "slower"} than the target. Play along with the metronome (use headphones while recording).`);
+  if (sd > 2.5) tips.push("The volume jumps around. Start every stroke from the same stick height and let the stick rebound.");
+  if (contrast !== null && contrast < 6) tips.push("Make accents bigger and taps smaller: accents from about 30 cm, taps from about 5 cm.");
+  if (dbDiff !== null && dbDiff < -2) tips.push("The left hand is weaker. Add a minute of left-hand-only strokes at the same height as the right.");
+  if (dbDiff !== null && dbDiff > 2) tips.push("The right hand is weaker than the left. Match its stick height to the left.");
+  if (msDiff !== null && Math.abs(msDiff) > 8) tips.push(`The left hand comes in ${msDiff > 0 ? "late" : "early"}. Play slowly and listen for perfectly even spacing.`);
+  if (dblDiff !== null && dblDiff < -2) tips.push("The second note of each double is weaker. Use the fingers to pull out the second stroke, not just the bounce.");
+  if (!tips.length) tips.push(bpmT ? "Clean take. Try the next tempo step." : "Clean take. Set a target tempo for a full score.");
+  return { score, sub, tips, bpm: Math.round(bpm), bpmT, n: hits.length, sec: x.length / sr, hits: hits.map(h => ({ e: h.e, db: h.db, hand: h.hand, acc: h.acc })), rms: Math.round(rms), sd: +sd.toFixed(1) };
+}
+const rating = s => s >= 90 ? "Excellent" : s >= 75 ? "Good" : s >= 60 ? "Getting there" : s >= 40 ? "Needs work" : "Keep at it";
+// capture: live microphone, a decoded file, or a video played silently
+function stkSamples(chunks) { const n = chunks.reduce((s, c) => s + c.length, 0), x = new Float32Array(n); let o = 0; for (const c of chunks) { x.set(c, o); o += c.length; } return x; }
+function stkRun(x, sr) {
+  stk.state = "idle";
+  const r = analyseStrokes(x, sr, stk.ex, stk.ex === "free" && !stk.bpm ? 0 : stk.bpm, stk.npb);
+  if (r.err) { stk.res = null; stk.msg = r.err; render(); return; }
+  stk.res = r; stk.msg = "";
+  meta.strokes = [{ id: uid(), at: Date.now(), date: ymd(today()), ex: stk.ex, bpmT: r.bpmT, bpm: r.bpm, n: r.n, sec: Math.round(r.sec), score: r.score, sub: Object.fromEntries(r.sub.map(s => [s[0], s[2]])) }, ...(meta.strokes || [])].slice(0, 60);
+  save();
+}
+async function stkLive() {
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
+  catch { stk.msg = "The microphone isn't available here. On claude.ai the page isn't allowed to use it: record with your phone (Voice Memos or a video) and use Analyse a recording."; render(); return; }
+  const ctx = new (window.AudioContext || window.webkitAudioContext)(); if (ctx.resume) await ctx.resume();
+  const src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(2048, 1, 1), mute = ctx.createGain(); mute.gain.value = 0;
+  const chunks = [];
+  proc.onaudioprocess = e => { const d = e.inputBuffer.getChannelData(0); chunks.push(new Float32Array(d)); let p = 0; for (const v of d) p = Math.max(p, Math.abs(v)); const m = $("#stk-meter"); if (m) m.style.width = Math.min(100, p * 140).toFixed(0) + "%"; };
+  src.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
+  stkCap = { stop: () => { try { proc.disconnect(); src.disconnect(); stream.getTracks().forEach(t => t.stop()); ctx.close(); } catch {} stkRun(stkSamples(chunks), ctx.sampleRate); } };
+  stk.state = "live"; stk.t0 = Date.now(); stk.res = null; stk.msg = ""; render();
+}
+function stkStop() { const c = stkCap; stkCap = null; if (c) c.stop(); }
+function stkTick() {
+  const s = (Date.now() - stk.t0) / 1000, el = $("#stk-time");
+  if (el) el.textContent = stk.len ? clock(Math.ceil(stk.len - s)) + " left" : clock(Math.floor(s));
+  if (stk.len && s >= stk.len) { chime(); stkStop(); }
+}
+async function stkFile(file) {
+  if (!file) return;
+  stk.state = "file"; stk.res = null; stk.msg = ""; stk.fileName = file.name; render();
+  try {
+    const AC = window.OfflineAudioContext || window.webkitOfflineAudioContext, data = await file.arrayBuffer();
+    const buf = await new Promise((ok, no) => { const p = new AC(1, 1, 44100).decodeAudioData(data, ok, no); if (p && p.catch) p.catch(no); });
+    const n = Math.min(buf.length, buf.sampleRate * 600), x = new Float32Array(n);
+    for (let ch = 0; ch < buf.numberOfChannels; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < n; i++) x[i] += d[i] / buf.numberOfChannels; }
+    await new Promise(r => setTimeout(r, 0));
+    stkRun(x, buf.sampleRate);
+  } catch {
+    // can't decode directly (e.g. some iPhone videos): play it silently and record what it plays
+    const url = URL.createObjectURL(file), v = document.createElement("video");
+    v.playsInline = true; v.setAttribute("playsinline", ""); v.preload = "metadata"; v.src = url;
+    stkCap = { v, url, prepared: true, stop: () => { stkCap = null; URL.revokeObjectURL(url); stk.state = "idle"; render(); } };
+    stk.state = "ready"; stk.vidDur = 0; render();
+    v.onloadedmetadata = () => { stk.vidDur = isFinite(v.duration) ? v.duration : 0; const el = $("#stk-dur"); if (el) el.textContent = ` (${clock(Math.round(stk.vidDur))})`; };
+    v.onerror = () => { if (stk.state === "ready") { stkStop(); stk.msg = "Couldn't read that file. Try an .m4a, .mp3 or .wav, or a video from your phone's camera."; render(); } };
+  }
+}
+function stkVideoStart() {
+  const c = stkCap; if (!c || !c.v || stk.state !== "ready") return;
+  const v = c.v, ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const src = ctx.createMediaElementSource(v), proc = ctx.createScriptProcessor(2048, 1, 1), mute = ctx.createGain(); mute.gain.value = 0;
+  const chunks = [];
+  proc.onaudioprocess = e => { if (!v.paused && !v.ended) chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+  src.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
+  c.stop = () => { try { v.pause(); proc.disconnect(); src.disconnect(); ctx.close(); } catch {} URL.revokeObjectURL(c.url); stkRun(stkSamples(chunks), ctx.sampleRate); };
+  v.ontimeupdate = () => { const d = stk.vidDur || v.duration || 0, m = $("#stk-meter"), t = $("#stk-time"); if (m && d) m.style.width = Math.min(100, v.currentTime / d * 100).toFixed(0) + "%"; if (t) t.textContent = clock(Math.floor(v.currentTime)) + (d ? " of " + clock(Math.round(d)) : ""); };
+  v.onended = () => stkStop();
+  stk.state = "video"; if (ctx.resume) ctx.resume();
+  const pr = v.play(); if (pr && pr.catch) pr.catch(() => { stk.msg = "The browser wouldn't play that video. Try again, or record with Voice Memos instead."; stkStop(); });
+  render();
+}
+function stkCharts(r) {
+  const H = r.hits, n = H.length, w = n * 6;
+  const col = h => h.hand === "L" ? "var(--accent)" : "var(--i)";
+  const top = Math.max(...H.map(h => h.db)), lo = top - 30;
+  const tim = H.map((h, i) => { if (h.e === undefined) return ""; const e = Math.max(-40, Math.min(40, h.e)); return `<rect x="${i * 6 + 1}" y="${e > 0 ? 40 - e : 40}" width="4" height="${Math.max(1, Math.abs(e))}" fill="${col(h)}"/>`; }).join("");
+  const vol = H.map((h, i) => { const v = Math.max(2, (h.db - lo) / 30 * 60); return `<rect x="${i * 6 + 1}" y="${60 - v}" width="4" height="${v}" fill="${col(h)}" opacity="${h.acc ? 1 : .75}"/>`; }).join("");
+  const hands = H.some(h => h.hand);
+  return `<p class="kicker">Timing per hit</p><div class="row between mini"><span>late ↑</span><span>±40 ms</span></div>
+    <svg class="stkfig" viewBox="0 0 ${w} 80" preserveAspectRatio="none" role="img" aria-label="Timing of each hit, early below the line and late above"><line x1="0" y1="40" x2="${w}" y2="40" stroke="var(--line)"/>${tim}</svg>
+    <div class="mini">early ↓</div>
+    <p class="kicker">Volume per hit</p>
+    <svg class="stkfig short" viewBox="0 0 ${w} 60" preserveAspectRatio="none" role="img" aria-label="Volume of each hit">${vol}</svg>
+    ${hands ? `<p class="mini"><span class="sw" style="background:var(--i)"></span>Right hand<span class="sw" style="background:var(--accent)"></span>Left hand</p>` : ""}`;
+}
+function stkResult(r) {
+  return `<div class="lsnbox"><div class="row between"><div><span class="bigchord">${r.score}</span><span class="mini"> / 100</span></div>
+      <div class="lsnsum"><b>${esc(rating(r.score))}</b><span>${r.n} hits · ${r.bpm} BPM${r.bpmT ? " (target " + r.bpmT + ")" : ""}</span></div></div>
+    <div class="list">${r.sub.map(([, t, v, d]) => `<div><div class="row between"><b class="small">${t}</b><span class="small">${v}</span></div><div class="bar"><i style="width:${v}%"></i></div><p class="mini">${esc(d)}</p></div>`).join("")}</div>
+    ${stkCharts(r)}
+    <p class="kicker">What to work on</p><ul class="small tiplist">${r.tips.map(t => `<li>${esc(t)}</li>`).join("")}</ul></div>`;
+}
+function strokeCard() {
+  const busy = stk.state !== "idle", ex = STROKE_EX[stk.ex];
+  let box = "";
+  if (stk.state === "ready") box = `<div class="lsnbox"><p class="small">This video's sound can't be read directly, so the page will play it silently and listen to it. That takes as long as the video<span id="stk-dur">${stk.vidDur ? ` (${clock(Math.round(stk.vidDur))})` : ""}</span>.</p>
+      <div class="row"><button class="btn primary" type="button" data-act="svideo">Start analysing</button><button class="btn" type="button" data-act="scancel">Cancel</button></div></div>`;
+  else if (stk.state === "live" || stk.state === "video") box = `<div class="lsnbox"><div class="row between"><b>${stk.state === "live" ? "Recording…" : "Listening to " + esc(stk.fileName)}</b><span class="mini" id="stk-time">0:00</span></div><div class="bar"><i id="stk-meter" style="width:0%"></i></div></div>`;
+  else if (stk.state === "file") box = `<p class="mini">Analysing ${esc(stk.fileName)}…</p>`;
+  else if (stk.res) box = stkResult(stk.res);
+  return `<section class="card i-drums">
+    <div class="row between"><h3>Stroke check</h3><span class="mini">Drums · pad or kit</span></div>
+    <p class="small muted">Record a run of strokes and get a score out of 100 for timing, even volume, accents, hand balance and tempo, with what to work on. Start on the first note of the sticking and play at least 15 seconds.</p>
+    <div class="form">
+      <label>Exercise<select data-act="sex" ${busy ? "disabled" : ""}>${Object.entries(STROKE_EX).map(([k, e]) => `<option value="${k}" ${k === stk.ex ? "selected" : ""}>${esc(e.name)}</option>`).join("")}</select></label>
+      <label>Target tempo (BPM)<input type="number" min="30" max="260" inputmode="numeric" value="${stk.bpm || ""}" placeholder="none" data-act="sbpm" ${busy ? "disabled" : ""}></label>
+      ${stk.ex === "free" ? `<label>Notes per beat<select data-act="snpb" ${busy ? "disabled" : ""}>${[[1, "Quarter notes"], [2, "8th notes"], [3, "Triplets"], [4, "16th notes"]].map(([v, t]) => `<option value="${v}" ${v === stk.npb ? "selected" : ""}>${t}</option>`).join("")}</select></label>` : ""}
+    </div>
+    ${ex.p ? `<code class="pat">${esc(ex.p)}${["", "", " · 8th notes", " · triplets", " · 16th notes"][ex.npb]}</code>` : ""}
+    <div class="row" role="group" aria-label="Recording length"><span class="mini">Length:</span>${[[0, "Until I stop"], [30, "30 seconds"], [60, "1 minute"]].map(([s, t]) => `<button type="button" class="chip ${stk.len === s ? "on" : ""}" data-act="slen" data-s="${s}" aria-pressed="${stk.len === s}" ${busy ? "disabled" : ""}>${t}</button>`).join("")}</div>
+    <div class="row"><button class="btn primary" type="button" data-act="slive" ${stk.state === "idle" || stk.state === "live" || stk.state === "video" ? "" : "disabled"}>${stk.state === "live" || stk.state === "video" ? "Stop" : "Record live"}</button>
+      <label class="btn filebtn ${busy ? "off" : ""}">Analyse a recording<input type="file" accept="audio/*,video/*" data-act="sfile" hidden ${busy ? "disabled" : ""}></label></div>
+    ${stk.msg ? `<p class="small warnmsg">${esc(stk.msg)}</p>` : ""}
+    ${box}
+    <details><summary class="small">How to get a fair score</summary><ul class="small">
+      <li>Put the phone about 1 m from the pad. Record in a quiet room.</li>
+      <li>Use the metronome through headphones, or play without it: the check measures your own pulse either way and compares it to the target tempo.</li>
+      <li>Start with the right hand on the first note of the sticking, so the left and right hands are told apart correctly.</li>
+      <li>Flams, drags and buzz rolls aren't scored: their grace notes are too close together to separate.</li>
+      <li>On claude.ai the microphone is blocked for this page, so record with your phone and use Analyse a recording.</li>
+    </ul></details>
+  </section>`;
+}
+function strokeHistory() {
+  const L = meta.strokes || [];
+  if (!L.length) return "";
+  const best = {}; for (const e of L) if (!best[e.ex] || e.score > best[e.ex].score) best[e.ex] = e;
+  return `<section class="card i-drums"><h3>Stroke scores</h3>
+    <div class="row">${Object.entries(best).map(([k, e]) => `<span class="where w-pad">${esc((STROKE_EX[k] || {}).name || k)}: best ${e.score} at ${e.bpm} BPM</span>`).join("")}</div>
+    <div class="list">${L.slice(0, 12).map(e => {
+      const del = pendingDelete === e.id;
+      return `<div class="logrow i-drums"><time>${fmtDate(e.date)}</time><span><b>${e.score}</b> · ${esc((STROKE_EX[e.ex] || {}).name || e.ex)}<small>${e.bpm} BPM${e.bpmT ? " (target " + e.bpmT + ")" : ""} · ${e.n} hits · ${clock(e.sec)}</small></span>
+        <button class="btn sm ${del ? "danger" : "warn"}" type="button" data-act="delstk" data-id="${esc(e.id)}">${del ? "Tap again to delete" : "Delete"}</button></div>`;
+    }).join("")}</div></section>`;
+}
 function practiceView() {
-  if (focus === "drums") return timerCard() + `<p class="note">The chord counter is for guitar. Switch to Guitar at the top to use it.</p>`;
-  return timerCard() + listenCard() + historyCard();
+  if (focus === "drums") return timerCard() + strokeCard() + strokeHistory();
+  if (focus === "guitar") return timerCard() + listenCard() + historyCard();
+  return timerCard() + listenCard() + historyCard() + strokeCard() + strokeHistory();
 }
 
 // ---------- rendering ----------
@@ -1076,6 +1319,7 @@ function drillRow(d) {
     <div class="row" role="group" aria-label="Tempo steps for ${esc(d.name)}"><span class="mini">${esc(d.unit)}, clean at</span>
       ${d.ladder.map(x => `<button type="button" class="chip ${x <= b ? "on" : ""}" data-act="ladder" data-id="${d.id}" data-bpm="${x}" aria-pressed="${x <= b}">${x}</button>`).join("")}<span class="mini">BPM</span></div>
     <div class="row"><button class="btn sm inst" type="button" data-act="mplay" data-bpm="${next}">▶ Click at ${next} BPM</button>
+      ${STROKE_EX[d.id] ? `<button class="btn sm" type="button" data-act="stkgo" data-id="${d.id}">Check my strokes</button>` : ""}
       <a class="small" href="${YT(d.q)}" target="_blank" rel="noopener">Find a video lesson ↗</a>
       ${b ? `<span class="mini">Best ${b} BPM${b >= top ? " · goal reached" : " · goal " + top}</span>` : `<span class="mini">Goal ${top} BPM</span>`}</div>
   </div>`;
@@ -1172,6 +1416,21 @@ document.addEventListener("click", async e => {
     render(); window.scrollTo({ top: 0 }); return;
   }
   if (act === "focus") { setFocus(el.dataset.f); pendingDelete = null; if (tab !== "lessons" && metro.on) metroStop(); render(); return; }
+  if (act === "slen") { stk.len = +el.dataset.s; render(); return; }
+  if (act === "slive") { if (stk.state === "live" || stk.state === "video") stkStop(); else stkLive(); return; }
+  if (act === "svideo") { stkVideoStart(); return; }
+  if (act === "scancel") { stkStop(); return; }
+  if (act === "stkgo") {
+    if (stk.state === "idle") { stk.ex = el.dataset.id; stk.bpm = stkNextBpm(el.dataset.id); stk.res = null; stk.msg = ""; }
+    tab = "practice"; if (metro.on) metroStop(); render();
+    const c = $(".card.i-drums select[data-act=sex]"); if (c) c.closest(".card").scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
+  if (act === "delstk") {
+    const id = el.dataset.id;
+    if (pendingDelete !== id) { pendingDelete = id; render(); return; }
+    pendingDelete = null; meta.strokes = (meta.strokes || []).filter(e => e.id !== id); save(); return;
+  }
   if (act === "linst") { lessonInst = el.dataset.i; openLesson = "auto"; render(); return; }
   if (act === "lwhere") { drumWhere = el.dataset.w; openLesson = "auto"; render(); return; }
   if (act === "lopen") { openLesson = openLesson === el.dataset.id ? null : el.dataset.id; render(); return; }
@@ -1268,6 +1527,10 @@ document.addEventListener("change", e => {
     const v = Math.max(0, Math.min(200, Math.round(+el.value) || 0));
     meta.changes = { ...meta.changes, [el.dataset.k]: { best: v, updated: Date.now() } }; save(); return;
   }
+  if (el.dataset.act === "sex") { stk.ex = el.value; if (STROKE_EX[el.value].npb) stk.npb = STROKE_EX[el.value].npb; if (el.value !== "free") stk.bpm = stkNextBpm(el.value); stk.res = null; render(); return; }
+  if (el.dataset.act === "sbpm") { const v = Math.round(+el.value); stk.bpm = v >= 30 && v <= 260 ? v : 0; return; }
+  if (el.dataset.act === "snpb") { stk.npb = +el.value; return; }
+  if (el.dataset.act === "sfile") { const f = el.files && el.files[0]; el.value = ""; stkFile(f); return; }
   if (el.dataset.act === "tinst") { timer.inst = el.value; tSave(); render(); return; }
   if (el.dataset.act === "lfile") { const f = el.files && el.files[0]; el.value = ""; analyseFile(f); return; }
   if (el.dataset.act === "mset") { metro.bpm = clampBpm(+el.value); syncMetro(); return; }
