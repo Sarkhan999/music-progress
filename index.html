@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Guitar & Drums</title>
+<meta name="claude:search" content="Guitar and drum practice tracker. It suggests the next 10-minute session, and has step-by-step lessons with chord diagrams, rudiments, a metronome, a song list, a practice timer, a chord counter and a stroke check. Also known as a music practice log.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
@@ -49,7 +50,7 @@ header { display: flex; flex-direction: column; gap: 12px; }
 .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
 .stat b { display: block; font-family: var(--display); font-size: 1.7rem; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .stat span { font-size: .72rem; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
-@media (max-width: 520px) { .stats { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { .stat { padding: 6px 8px; } .stat b { font-size: 1.35rem; } .stat span { display: block; text-transform: none; letter-spacing: 0; line-height: 1.25; font-size: .8rem; } }
 .note { background: var(--surface); border: 1px dashed var(--line); padding: 10px 14px; border-radius: 10px; color: var(--muted); font-size: .92rem; }
 
 .seg { display: inline-flex; align-self: flex-start; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 3px; gap: 2px; }
@@ -125,6 +126,7 @@ label.full { grid-column: 1 / -1; }
 .metro { position: sticky; top: 0; z-index: 5; padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
 .metro .bpm { width: 5.5em; font: 600 1.2rem var(--display); text-align: center; }
 .lesson { gap: 12px; }
+#songs, .drill { scroll-margin-top: 150px; }
 .lhead { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: start; background: none; border: 0; padding: 0;
   text-align: left; color: var(--ink); font: inherit; cursor: pointer; }
 .lnum { font: 700 1.7rem var(--display); color: var(--i); line-height: 1; font-variant-numeric: tabular-nums; }
@@ -175,6 +177,13 @@ label.btn:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 .where { align-self: flex-start; font: 600 .7rem var(--body); text-transform: uppercase; letter-spacing: .07em; padding: 1px 8px; border-radius: 999px;
   background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
 .where.w-pad { color: var(--i); border-color: var(--i); }
+.steps { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: 10px; }
+.steps li::marker { color: var(--i); font-weight: 600; }
+.steps .row { justify-content: space-between; flex-wrap: nowrap; align-items: flex-start; }
+.steps small { display: block; color: var(--muted); font-size: .9rem; }
+.steps .btn { flex: none; }
+.path { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: 8px; }
+.card > details > summary { cursor: pointer; }
 </style>
 </head>
 <body>
@@ -257,8 +266,21 @@ const LESSONS = {
           how: "One finger per fret, strict down-up picking. Keep fingers close to the strings. Best warm-up there is.", q: "guitar chromatic exercise 1234 alternate picking" },
         { id: "g-pick", name: "Fingerpicking p-i-m-a", pattern: "p i m a m i\n(thumb, index, middle, ring)", unit: "8th notes", ladder: [50, 60, 70, 80, 90],
           how: "Thumb plays the bass note, fingers play the G, B and e strings. Hold C, then Am, then G.", q: "easy fingerpicking pattern beginner guitar" },
+        { id: "g-pima", name: "Three patterns to choose from", pattern: "p i m a\np m i m\np i m i", unit: "8th notes", ladder: [50, 60, 70, 80, 90],
+          how: "One pattern for a full minute on Em, then Am, then C. Same volume on every note. Then use one pattern for a verse and another for the chorus.", q: "fingerpicking patterns PIMA PMIM PIMI beginner guitar" },
         { id: "g-penta", name: "A minor pentatonic, box 1", pattern: "e 5-8 · B 5-8 · G 5-7\nD 5-7 · A 5-7 · E 5-8", unit: "8th notes", ladder: [60, 70, 80, 90, 100],
           how: "Up and down the shape with alternate picking, then improvise over an A minor backing track.", q: "A minor pentatonic box 1 beginner lesson" },
+      ] },
+    { id: "g6", title: "Riffs and lead: getting ready for electric", goal: "Slurs, slides, bends and a first riff. Start them on any guitar; bends are for electric, because nylon strings barely bend.",
+      drills: [
+        { id: "g-legato", name: "Hammer-ons and pull-offs", pattern: "one string, frets 5 and 7\npick 5, hammer 7, pull back to 5", unit: "triplets", ladder: [50, 60, 70, 80, 90],
+          how: "Pick only the first note. The left hand sounds the other two, and all three should be equally loud.", q: "hammer on pull off guitar lesson beginner" },
+        { id: "g-slide", name: "Slides", pattern: "one string: 5 → 7 · 7 → 5", unit: "quarter notes", ladder: [60, 70, 80, 90],
+          how: "Keep light pressure on the string for the whole slide and arrive exactly on the click.", q: "guitar slide technique lesson beginner" },
+        { id: "g-bend", name: "Bends and vibrato (electric)", pattern: "B string, fret 8: bend up to the sound of fret 10", unit: "half notes", ladder: [50, 60, 70],
+          how: "Play fret 10 first to hear the target, then bend fret 8 up to it. Push with three fingers together, not one.", q: "guitar string bending and vibrato lesson beginner" },
+        { id: "g-riff", name: "A palm-muted riff", pattern: "E5 E5 G5 · E5 E5 A5 · E5 E5 G5 E5", unit: "8th notes", ladder: [60, 70, 80, 90, 100, 110],
+          how: "Mute E5 near the bridge and let G5 and A5 ring. Silence the strings you aren't playing.", q: "palm mute power chord riff beginner lesson" },
       ] },
   ],
   drums: [
@@ -273,7 +295,7 @@ const LESSONS = {
         { id: "d-acc", name: "Accents and taps", pattern: ">R L R L  >L R L R", unit: "8th notes", ladder: [60, 80, 100, 120],
           how: "Accent from about 30 cm, taps from 5 cm. Stop the stick low right after an accent.", q: "drum accent tap exercise beginner" },
       ] },
-    { id: "d2", where: "both", title: "Essential rudiments", goal: "The four rudiments that show up in most beats and fills.",
+    { id: "d2", where: "both", title: "Essential rudiments", goal: "The rudiments behind most beats and fills. The first four matter most; the rest are for later.",
       drills: [
         { id: "d-para", name: "Single paradiddle", pattern: ">R L R R  >L R L L", unit: "16th notes", ladder: [50, 60, 70, 80, 90, 100, 110],
           how: "Accent the first note of each group. Later put the accents on the snare and the rest on the hi-hat for a groove.", q: "single paradiddle drum lesson" },
@@ -283,6 +305,14 @@ const LESSONS = {
           how: "Two soft bounced grace notes right before the main stroke.", q: "drag rudiment drum lesson" },
         { id: "d-five", name: "Five-stroke roll", pattern: "RRLL >R  LLRR >L", unit: "16th notes", ladder: [50, 60, 70, 80, 90],
           how: "Two doubles and an accented single. A common way to end a fill.", q: "five stroke roll rudiment lesson" },
+        { id: "d-six", name: "Six-stroke roll", pattern: ">R L L R R >L", unit: "triplets", ladder: [50, 60, 70, 80, 90],
+          how: "An accent at each end and two soft doubles between them. It repeats starting on the same hand.", q: "six stroke roll rudiment lesson" },
+        { id: "d-dpara", name: "Double paradiddle", pattern: ">R L R L R R  >L R L R L L", unit: "triplets", ladder: [50, 60, 70, 80, 90],
+          how: "Two more singles before the double. Learn it once the single paradiddle is steady at 80.", q: "double paradiddle drum lesson" },
+        { id: "d-tpara", name: "Triple paradiddle", pattern: ">R L R L R L R R  >L R L R L R L L", unit: "16th notes", ladder: [50, 60, 70, 80, 90],
+          how: "Six singles, then a double. Count eight notes and change hands on each new count.", q: "triple paradiddle drum lesson" },
+        { id: "d-flamtap", name: "Flam tap", pattern: "lR R  rL L  (small letter = grace note)", unit: "8th notes", ladder: [50, 60, 70, 80],
+          how: "A flam, then a soft tap with the same hand. Do it after the plain flam sounds like one fat note.", q: "flam tap rudiment lesson" },
       ] },
     { id: "p1", where: "pad", title: "Daily pad routine (15 minutes)", goal: "A warm-up you can do every day at home: about 3 minutes per drill, in this order, with the metronome.",
       drills: [
@@ -346,13 +376,39 @@ const LESSONS = {
       ] },
   ],
 };
+// Songs, in order of difficulty. chords: shapes to know first (a simple version; check it by ear against the recording).
+const SONG_STAGES = ["Not started", "Know the parts", "One verse, slowly", "Whole song, slowly", "Whole song, no stops", "Along with the recording"];
+const SONGS = {
+  guitar: [
+    { id: "s-birds", name: "Three Little Birds", by: "Bob Marley", chords: ["A", "D", "E"], how: "Start with A · A · D · A, slowly. Then A · E · A · D and A · E · D · A.", url: "https://www.youtube.com/watch?v=SV2ehlxGEFw" },
+    { id: "s-wild", name: "Wild Thing", by: "The Troggs", chords: ["A", "D", "E"], how: "A · D · E · D, round and round. Your first riff song, and the same three chords.", url: "https://www.youtube.com/watch?v=VK1Fe0mnXvE" },
+    { id: "s-pachka", name: "Пачка сигарет", by: "Кино", chords: ["Em", "Am", "C", "D"], how: "Every chord is from lesson 1. Learn the chord order first, then the strumming, two lines at a time." },
+    { id: "s-zvezda", name: "Звезда по имени Солнце", by: "Кино", chords: ["Am", "C", "Dm", "G"], how: "Learn the chords first and leave the intro for last." },
+    { id: "s-krov", name: "Группа крови", by: "Кино", chords: ["Em", "D", "Am", "Bm"], how: "Put a capo on fret 2 to match the recording with these shapes. Play a simple chord version, not the electric part." },
+    { id: "s-osen", name: "Что такое осень", by: "ДДТ", chords: ["Am", "Dm", "E", "F"], how: "Calm accompaniment: try strumming and fingerpicking, and keep the one that suits you. Verse quiet, chorus bigger." },
+    { id: "s-medley", name: "Azerbaijani medley", by: "pick 2 or 3 songs", chords: [], how: "Choose songs with a similar tempo and the same chords. Learn each chorus, practise only the joins, then play it all through." },
+  ],
+  drums: [
+    { id: "s-inside", name: "From the Inside", by: "Linkin Park", chords: [], how: "It counts in three, not four: 1 2 3, 1 2 3, about 96 BPM. Start with kick on 1 and snare on 3, on the pad or the kit, and listen for where the real snare lands." },
+  ],
+};
+const PATH = [
+  ["Solid basics", "Open chords without long pauses, two picking patterns, a steady strum."],
+  ["First songs", "Two or three songs, simple versions, from start to finish."],
+  ["Barre chords and a medley", "F and Bm, picking out a tune by ear, two songs joined together."],
+  ["Ready for electric", "Power chords, the first pentatonic shape, one riff in time."],
+  ["Electric guitar", "A clean sound, palm muting, a short solo, one whole song."],
+  ["Later", "Notes across the whole neck, the other pentatonic shapes, 7th chords, the major scale and improvising."],
+];
 const TIPS = [
   { inst: null, title: "Practice that works", items: [
-    "<b>Short and daily beats long and rare.</b> 20 minutes every day teaches your hands more than 2 hours on Sunday. Your brain sorts the movement out while you sleep.",
+    "<b>Coming back after a break?</b> Ten minutes once a week is enough to restart. Add days when it feels easy.",
+    "<b>Short and often beats long and rare.</b> 20 minutes every day teaches your hands more than 2 hours on Sunday. Your brain sorts the movement out while you sleep.",
     "<b>Split each session.</b> 5 minutes warm-up, 10 minutes drills from the Lessons tab, 10 minutes songs, 5 minutes playing just for fun.",
     "<b>Slow is the shortcut.</b> Find the tempo where you can play it cleanly 3 times in a row. Only then add 5 BPM. Two mistakes in a row: go back 10 BPM.",
     "<b>Always use the metronome for drills.</b> Speed without timing is noise. The tempo steps in each lesson tell you where to start and where to aim.",
     "<b>Record yourself once a week.</b> You will hear timing slips and buzzing you miss while playing.",
+    "<b>Fix one thing at a time.</b> Name the biggest mistake in the recording and work only on that next time. If a step isn't ready, repeat it instead of moving on.",
     "<b>Play along with real songs every week.</b> Ballads sit at 60–80 BPM, pop at 90–120, rock at 110–140. Start with slower songs.",
     "<b>Stop before pain.</b> Sore fingertips on guitar are normal at first. Pain in the wrist, elbow or shoulder is not: rest and check your posture.",
   ] },
@@ -364,6 +420,8 @@ const TIPS = [
     "<b>Move the whole shape at once.</b> Don't place fingers one by one. Lift them together, hover, and land them together, even if one is wrong at first.",
     "<b>One-minute changes.</b> Pick two chords, set a 60-second timer and switch back and forth, one strum per change. Write down your best. 30 is good, 60 means the change is automatic.",
     "<b>Barre chords:</b> roll the index finger slightly onto its bony side, keep the elbow close to your body and pull back with the arm instead of squeezing with the thumb. Practise the shape at fret 5 first, where it's easier, then move down to F.",
+    "<b>Barre in short sets.</b> Hold it for 20 to 30 seconds, shake the hand out, repeat. Never push through pain or numbness.",
+    "<b>Nylon-string guitar?</b> The neck is wider, so changes feel slower at first. Strum with your thumb or nails instead of a pick.",
   ] },
   { inst: "guitar", title: "Guitar: strumming and picking", items: [
     "<b>The strumming hand never stops.</b> Down on the numbers, up on the '&'. For a rest, keep moving and just miss the strings.",
@@ -475,13 +533,13 @@ function toast(m) { note(m); clearTimeout(toastT); toastT = setTimeout(() => not
 function defaults() {
   const skills = {};
   for (const i of INSTS) skills[i] = CURRICULUM[i].map(([name, tip], n) => ({ id: i + "-" + n, name, tip, stage: 0, updated: null }));
-  return { v: 1, skills, goals: { guitar: 90, drums: 90 }, drills: {}, chords: {}, changes: {}, listens: [], strokes: [] };
+  return { v: 1, skills, goals: { guitar: 90, drums: 90 }, drills: {}, chords: {}, changes: {}, songs: {}, listens: [], strokes: [] };
 }
 function normalize(d) {
   const base = defaults();
   return { ...base, ...d, skills: { guitar: d.skills?.guitar || base.skills.guitar, drums: d.skills?.drums || base.skills.drums },
     goals: { ...base.goals, ...(d.goals || {}) },
-    drills: { ...(d.drills || {}) }, chords: { ...(d.chords || {}) }, changes: { ...(d.changes || {}) }, listens: Array.isArray(d.listens) ? d.listens : [], strokes: Array.isArray(d.strokes) ? d.strokes : [] };
+    drills: { ...(d.drills || {}) }, chords: { ...(d.chords || {}) }, changes: { ...(d.changes || {}) }, songs: { ...(d.songs || {}) }, listens: Array.isArray(d.listens) ? d.listens : [], strokes: Array.isArray(d.strokes) ? d.strokes : [] };
 }
 function cloudStore(db, uid) {
   const root = db.doc("data/users/" + uid + "/music"), col = root.collection("logs");
@@ -927,6 +985,9 @@ const STROKE_EX = {
   "d-dbl": { name: "Double strokes", p: "R R L L", npb: 4 },
   "d-acc": { name: "Accents and taps", p: ">R L R L >L R L R", npb: 2 },
   "d-para": { name: "Single paradiddle", p: ">R L R R >L R L L", npb: 4 },
+  "d-six": { name: "Six-stroke roll", p: ">R L L R R >L", npb: 3 },
+  "d-dpara": { name: "Double paradiddle", p: ">R L R L R R >L R L R L L", npb: 3 },
+  "d-tpara": { name: "Triple paradiddle", p: ">R L R L R L R R >L R L R L R L L", npb: 4 },
   "p-accgrid": { name: "Accent grid", p: ">R L R L R >L R L R L >R L R L R >L", npb: 4 },
   "p-trip": { name: "Triplets", p: ">R L L >R L L", npb: 3 },
   "d-flam": { name: "Flams", p: "R L", show: "lR  rL  (small letter = grace note)", npb: 1, grace: 1 },
@@ -1227,6 +1288,59 @@ function renderStats() {
     `<div class="stat"><b>${days} / 14</b><span>Days practised (14 days)</span></div>` +
     `<div class="stat"><b>${atTarget}</b><span>Skills at target tempo or better</span></div>`;
 }
+// ---------- next session ----------
+// One 10-minute session built from saved progress: the first thing in each area that isn't finished yet.
+const songStage = s => (meta.songs[s.id] || {}).stage || 0;
+function currentSong(i) { // the unfinished song touched last, otherwise the first unfinished one
+  const open = SONGS[i].filter(s => songStage(s) < 5);
+  return open.filter(s => songStage(s) > 0).sort((a, b) => meta.songs[b.id].updated - meta.songs[a.id].updated)[0] || open[0] || SONGS[i][0];
+}
+const firstDrill = ids => { const ds = LESSONS.drums.concat(LESSONS.guitar).filter(l => ids.includes(l.id)).flatMap(l => l.drills); return ds.find(d => drillBest(d) < d.ladder[d.ladder.length - 1]) || ds[0]; };
+const drillNext = d => d.ladder.find(x => x > drillBest(d)) || d.ladder[d.ladder.length - 1];
+function nextChange() { // bring every pair to 40 first, then every pair to 60
+  const best = p => (meta.changes[p.join("-")] || {}).best || 0;
+  const goal = PAIRS.some(p => best(p) < 40) ? 40 : 60, p = PAIRS.find(p => best(p) < goal) || PAIRS[0], b = best(p);
+  return { p, b, aim: b ? Math.min(Math.max(goal, b), (Math.floor(b / 5) + 1) * 5) : 20 };
+}
+function planSteps(i) {
+  const song = currentSong(i), songStep = [`${song.name}`, `${songStage(song) ? "Now: " + SONG_STAGES[songStage(song)].toLowerCase() + ". " : ""}Next: ${SONG_STAGES[Math.min(5, songStage(song) + 1)].toLowerCase()}.`, "songgo", "", "Open"];
+  const drill = (min, d) => [min, d.name, `${d.unit} at ${drillNext(d)} BPM${drillBest(d) ? ", your best is " + drillBest(d) : ""}.`, "drillgo", d.id, "Open"];
+  if (i === "drums") return [drill(3, firstDrill(["d1"])), drill(3, firstDrill(["d2"])), [4, ...songStep]];
+  const c = nextChange();
+  return [[2, "Warm up", "Frets 1-2-3-4 on each string, slow and clean.", "drillgo", "g-chrom", "Open"],
+    [3, `Change ${c.p[0]} ↔ ${c.p[1]}`, c.b ? `Your best is ${c.b} a minute. Aim for ${c.aim}.` : `One minute, clean changes only. Aim for ${c.aim} to start.`, "chgtest", c.p.join("-"), "Count"],
+    [5, ...songStep]];
+}
+function planCard(i) {
+  const [a, b] = weekRange(0), done = minutesOn(i, a, b) > 0;
+  return `<section class="card plan i-${i}">
+    <div class="row between"><h2>${focus === "both" ? NAME[i] + ": next" : "Next"} 10 minutes</h2>${done ? `<span class="lvl">Done this week</span>` : ""}</div>
+    <ol class="steps">${planSteps(i).map(([m, t, d, act, id, label]) => `<li><div class="row"><span><b>${esc(t)}</b> · ${m} min<small>${esc(d)}</small></span>
+      <button class="btn sm" type="button" data-act="${act}" data-i="${i}" data-id="${id}" data-k="${id}" aria-label="${label}: ${esc(t)}">${label}</button></div></li>`).join("")}</ol>
+    <div class="row">${timer.start || (timer.acc && !timer.rang) ? `<button class="btn primary" type="button" data-act="tab" data-t="practice">Timer is ${timer.start ? "running" : "paused"}</button>` : `<button class="btn primary" type="button" data-act="plango" data-i="${i}">Start 10 minutes</button>`}
+      <button class="btn" type="button" data-act="quick" data-i="${i}" data-min="10">Log 10 min</button></div>
+  </section>`;
+}
+function songsCard() {
+  const i = lessonInst, open = openLesson === "songs", L = SONGS[i], now = currentSong(i);
+  return `<section class="card lesson i-${i}" id="songs">
+    <button class="lhead" type="button" data-act="lopen" data-id="songs" aria-expanded="${open}">
+      <span class="lnum">♪</span><span class="ltitle"><strong>Songs</strong><span class="small muted">Now: ${esc(now.name)}</span></span><span class="lpct">${L.filter(s => songStage(s) >= 4).length} of ${L.length}</span></button>
+    ${open ? `${i === "guitar" ? `<p class="small muted">Easiest first. Chords are for a simple version, so check them by ear against the recording.</p>` : ""}
+    <div class="list">${L.map(s => `<div class="drill">
+      <div class="row between"><span><strong>${esc(s.name)}</strong> <span class="small muted">${esc(s.by)}</span></span>${dotsOf({ stage: songStage(s) }, SONG_STAGES)}</div>
+      ${s.chords.length ? `<code class="pat">${s.chords.join("  ")}</code>` : ""}
+      <p class="small">${esc(s.how)}</p>
+      <div class="row"><select class="auto" data-act="songstage" data-id="${s.id}" aria-label="How far you are with ${esc(s.name)}">${SONG_STAGES.map((t, k) => `<option value="${k}" ${k === songStage(s) ? "selected" : ""}>${k}. ${t}</option>`).join("")}</select>
+        ${s.id === "s-medley" ? "" : `<a class="small" href="${s.url || YT(s.by + " " + s.name + (i === "drums" ? " drum cover lesson" : " разбор на гитаре для начинающих"))}" target="_blank" rel="noopener">${s.url ? "Video lesson" : "Find a video lesson"} ↗</a>`}</div>
+    </div>`).join("")}</div>` : ""}
+  </section>`;
+}
+function pathCard() {
+  return `<section class="card i-guitar"><details><summary><b>The longer path</b> <span class="small muted">from first chords to electric guitar</span></summary>
+    <p class="small muted" style="margin:8px 0">Move on when a step sounds good, not when a date comes.</p>
+    <ol class="path">${PATH.map(([t, d]) => `<li><b>${t}.</b> <span class="small">${d}</span></li>`).join("")}</ol></details></section>`;
+}
 function instCard(i) {
   const p = pct(i), [a, b] = weekRange(0), wk = minutesOn(i, a, b), g = meta.goals[i];
   const next = nextSkills(i), due = dueSkills(i).length, ready = skills(i).filter(s => s.stage >= 4).length, L = instLessons(i);
@@ -1238,9 +1352,9 @@ function instCard(i) {
     <p class="small">Lessons: <b>${L.pct}%</b> · ${L.mastered} of ${L.total} ${i === "guitar" ? "chords and drills" : "strokes and grooves"} mastered</p>
     <div class="row"><button class="btn sm inst" type="button" data-act="quick" data-i="${i}">+15 min today</button>
       <button class="btn sm ghost" type="button" data-act="tab" data-t="lessons" data-i="${i}">Open lessons</button></div>
-    <p class="kicker">Learn next</p>
+    <details><summary class="small">Next on the long-term skills list</summary>
     ${next.length ? `<ol>${next.map(s => `<li>${esc(s.name)}<small>${STAGES[s.stage]}</small></li>`).join("")}</ol>`
-      : `<p class="small muted">Every skill is at stage 3 or above. Push them to target tempo.</p>`}
+      : `<p class="small muted">Every skill is at stage 3 or above. Push them to target tempo.</p>`}</details>
     ${due ? `<p class="small due">${due} skill${due === 1 ? "" : "s"} due for review</p>` : ""}
   </article>`;
 }
@@ -1256,7 +1370,7 @@ function chart() {
 }
 function progressView() {
   const dueAll = FI().flatMap(i => dueSkills(i).map(s => ({ ...s, inst: i })));
-  return `<div class="cards ${focus === "both" ? "" : "one"}">${FI().map(instCard).join("")}</div>
+  return FI().map(planCard).join("") + `<div class="cards ${focus === "both" ? "" : "one"}">${FI().map(instCard).join("")}</div>
     <section class="card"><h3>Minutes per week</h3>${chart()}</section>
     <section class="card"><h3>Due for review</h3>${dueAll.length
       ? `<p class="small muted">A skill comes back for review when it has not been practised for a while, based on its stage.</p>
@@ -1356,7 +1470,7 @@ function changeRow(p) {
 }
 function drillRow(d) {
   const b = drillBest(d), st = drillStage(d), top = d.ladder[d.ladder.length - 1], next = d.ladder.find(x => x > b) || top;
-  return `<div class="drill">
+  return `<div class="drill" id="drill-${d.id}">
     <div class="row between"><strong>${esc(d.name)}</strong>${dotsOf({ stage: st })}</div>
     <code class="pat">${esc(d.pattern)}</code>
     <p class="small">${esc(d.how)}</p>
@@ -1396,11 +1510,11 @@ function lessonsView() {
   const fits = l => !drums || drumWhere === "all" || l.where === drumWhere || l.where === "both";
   const ls = LESSONS[lessonInst].map((l, n) => [l, n + 1]).filter(([l]) => fits(l));
   if (openLesson === "auto") openLesson = ((ls.find(([l]) => lessonPct(l) < 100) || ls[0]) || [{}])[0].id;
-  return metroBar() +
+  return planCard(lessonInst) + metroBar() +
     (focus !== "both" ? "" : `<div class="row" role="group" aria-label="Instrument">${INSTS.map(i => `<button type="button" class="btn ${i === lessonInst ? "primary" : ""}" data-act="linst" data-i="${i}" aria-pressed="${i === lessonInst}">${NAME[i]}</button>`).join("")}</div>`) +
     (drums ? `<div class="row" role="group" aria-label="Where you practise"><span class="mini">Show:</span>${Object.entries(WHERE).map(([k, t]) => `<button type="button" class="chip i-drums ${k === drumWhere ? "on" : ""}" data-act="lwhere" data-w="${k}" aria-pressed="${k === drumWhere}">${t}</button>`).join("")}</div>
       ${drumWhere === "pad" ? `<p class="small muted">Everything here works at home with a practice pad, your knees and your feet on the floor. Strokes and rudiments are the same on a pad and a drum.</p>` : ""}` : "") +
-    ls.map(([l, n]) => lessonCard(l, n)).join("");
+    songsCard() + ls.map(([l, n]) => lessonCard(l, n)).join("") + (drums ? "" : pathCard());
 }
 
 // ---------- tips view ----------
@@ -1409,6 +1523,8 @@ function tipsView() {
     ["guitar", "JustinGuitar: free beginner guitar course", "https://www.justinguitar.com/"],
     ["guitar", "Beginner guitar lessons on YouTube", YT("JustinGuitar beginner guitar course lesson 1")],
     ["guitar", "One-minute changes explained", YT("one minute changes guitar justin")],
+    ["guitar", "This is Classical Guitar: hand position and technique", "https://www.thisisclassicalguitar.com/"],
+    ["guitar", "Ultimate Guitar: chords and tabs (compare a few versions)", "https://www.ultimate-guitar.com/"],
     ["drums", "Beginner drum lessons on YouTube", YT("drumeo first drum lesson beginner")],
     ["drums", "The 40 essential drum rudiments", YT("40 essential drum rudiments")],
     [null, "Backing tracks to jam over", YT("A minor backing track slow")],
@@ -1475,6 +1591,17 @@ document.addEventListener("click", async e => {
     if (pendingDelete !== id) { pendingDelete = id; render(); return; }
     pendingDelete = null; meta.strokes = (meta.strokes || []).filter(e => e.id !== id); save(); return;
   }
+  if (act === "plango") {
+    Object.assign(timer, { mode: 10, start: Date.now(), acc: 0, rang: false, inst: el.dataset.i }); audioCtx(); tSave();
+    toast("10 minutes started. The Practice tab shows the time."); render(); return;
+  }
+  if (act === "songgo" || act === "drillgo") {
+    const song = act === "songgo", id = el.dataset.id;
+    lessonInst = el.dataset.i; tab = "lessons"; drumWhere = "all";
+    openLesson = song ? "songs" : (LESSONS[lessonInst].find(l => l.drills.some(d => d.id === id)) || {}).id;
+    render(); const t = document.getElementById(song ? "songs" : "drill-" + id); if (t) t.scrollIntoView({ block: "start" });
+    return;
+  }
   if (act === "linst") { lessonInst = el.dataset.i; openLesson = "auto"; render(); return; }
   if (act === "lwhere") { drumWhere = el.dataset.w; openLesson = "auto"; render(); return; }
   if (act === "lopen") { openLesson = openLesson === el.dataset.id ? null : el.dataset.id; render(); return; }
@@ -1522,8 +1649,8 @@ document.addEventListener("click", async e => {
   if (act === "mbpm") { metro.bpm = clampBpm(metro.bpm + +el.dataset.d); syncMetro(); return; }
   if (act === "mplay") { metroStart(+el.dataset.bpm); window.scrollTo({ top: $("#metro-bpm").getBoundingClientRect().top + window.scrollY - 80, behavior: "smooth" }); return; }
   if (act === "quick") {
-    await store.addLog({ id: uid(), inst: el.dataset.i, min: 15, date: ymd(today()), skill: "", note: "" });
-    toast("Added 15 minutes of " + NAME[el.dataset.i].toLowerCase() + ".");
+    await store.addLog({ id: uid(), inst: el.dataset.i, min: +el.dataset.min || 15, date: ymd(today()), skill: "", note: "" });
+    toast("Added " + (+el.dataset.min || 15) + " minutes of " + NAME[el.dataset.i].toLowerCase() + ".");
     render(); return;
   }
   if (act === "dellog") {
@@ -1563,6 +1690,9 @@ document.addEventListener("change", e => {
   if (el.dataset.act === "stage") {
     const s = allSkills().find(x => x.id === el.dataset.id); if (!s) return;
     s.stage = +el.value; s.updated = s.stage ? Date.now() : null; save(); return;
+  }
+  if (el.dataset.act === "songstage") {
+    meta.songs = { ...meta.songs, [el.dataset.id]: { stage: +el.value, updated: Date.now() } }; save(); return;
   }
   if (el.dataset.act === "cstage") {
     meta.chords = { ...meta.chords, [el.dataset.c]: { stage: +el.value, updated: Date.now() } }; save(); return;
