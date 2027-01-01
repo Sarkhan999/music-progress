@@ -127,6 +127,10 @@ label.full { grid-column: 1 / -1; }
 .metro .bpm { width: 5.5em; font: 600 1.2rem var(--display); text-align: center; }
 .lesson { gap: 12px; }
 #songs, .drill { scroll-margin-top: 150px; }
+#tuner { scroll-margin-top: 12px; }
+.strings { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 520px) { .strings { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.strings .btn { display: flex; flex-direction: column; align-items: center; min-height: 52px; }
 .lhead { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: start; background: none; border: 0; padding: 0;
   text-align: left; color: var(--ink); font: inherit; cursor: pointer; }
 .lnum { font: 700 1.7rem var(--display); color: var(--i); line-height: 1; font-variant-numeric: tabular-nums; }
@@ -249,7 +253,7 @@ const LESSONS = {
           how: "Slap the strumming hand flat on the strings on beats 2 and 4. It sounds like a snare drum and keeps the rhythm tight.", q: "guitar percussive strum chuck mute lesson" },
       ] },
     { id: "g3", title: "More open chords", goal: "Add E, A, Dm and the 7th chords that turn up in blues and folk songs.",
-      chords: ["E", "A", "Dm", "E7", "A7", "D7", "Cadd9"], changes: [["E", "A"], ["A", "D"], ["D", "Dm"], ["A7", "D7"], ["E7", "A7"], ["G", "Cadd9"]],
+      chords: ["E", "A", "Dm", "E7", "A7", "D7", "Cadd9"], changes: [["E", "A"], ["A", "D"], ["D", "E"], ["D", "Dm"], ["A7", "D7"], ["E7", "A7"], ["G", "Cadd9"]],
       drills: [
         { id: "g-blues", name: "12-bar blues in A", pattern: "A7 A7 A7 A7 | D7 D7 A7 A7 | E7 D7 A7 E7", unit: "8th notes", ladder: [60, 70, 80, 90, 100],
           how: "One bar per chord with down-up strums. Swing it slightly. The base of thousands of blues and rock songs.", q: "12 bar blues A beginner guitar" },
@@ -389,7 +393,10 @@ const SONGS = {
     { id: "s-medley", name: "Azerbaijani medley", by: "pick 2 or 3 songs", chords: [], how: "Choose songs with a similar tempo and the same chords. Learn each chorus, practise only the joins, then play it all through." },
   ],
   drums: [
-    { id: "s-inside", name: "From the Inside", by: "Linkin Park", chords: [], how: "It counts in three, not four: 1 2 3, 1 2 3, about 96 BPM. Start with kick on 1 and snare on 3, on the pad or the kit, and listen for where the real snare lands." },
+    { id: "s-rock", name: "We Will Rock You", by: "Queen", chords: [], bpm: 81, how: "Kick, kick, snare, rest: two kicks on '1 &', one snare on 2, then the same on 3 and 4. No hi-hat at all. On a pad, tap the kicks with your foot." },
+    { id: "s-seven", name: "Seven Nation Army", by: "The White Stripes", chords: [], bpm: 120, how: "Start with the kick on every beat, then add the snare on 2 and 4. Learn it at 80 first and speed up." },
+    { id: "s-billie", name: "Billie Jean", by: "Michael Jackson", chords: [], bpm: 117, how: "The basic rock beat from First beats, from start to finish. The challenge is keeping it perfectly even." },
+    { id: "s-inside", name: "From the Inside", by: "Linkin Park", chords: [], bpm: 96, beats: 3, how: "It counts in three, not four: 1 2 3, 1 2 3, about 96 BPM. Start with kick on 1 and snare on 3, on the pad or the kit, and listen for where the real snare lands." },
   ],
 };
 const PATH = [
@@ -610,7 +617,7 @@ function instLessons(i) {
 }
 
 // ---------- metronome ----------
-const metro = { on: false, bpm: 80, ctx: null, next: 0, beat: 0, timer: null };
+const metro = { on: false, bpm: 80, beats: 4, ctx: null, next: 0, beat: 0, timer: null };
 const clampBpm = v => Math.max(30, Math.min(260, Math.round(v) || 80));
 function metroClick(t, accent) {
   const c = metro.ctx, o = c.createOscillator(), g = c.createGain();
@@ -621,7 +628,7 @@ function metroClick(t, accent) {
   o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.06);
 }
 function metroTick() {
-  while (metro.next < metro.ctx.currentTime + 0.1) { metroClick(metro.next, metro.beat % 4 === 0); metro.next += 60 / metro.bpm; metro.beat++; }
+  while (metro.next < metro.ctx.currentTime + 0.1) { metroClick(metro.next, metro.beat % metro.beats === 0); metro.next += 60 / metro.bpm; metro.beat++; }
 }
 function metroStart(bpm) {
   if (bpm) metro.bpm = clampBpm(bpm);
@@ -636,6 +643,7 @@ function syncMetro() {
   const i = $("#metro-bpm"), b = $("#metro-toggle");
   if (i && document.activeElement !== i) i.value = metro.bpm;
   if (b) b.textContent = metro.on ? "Stop" : "Start";
+  const m = $("#metro-beats"); if (m) m.value = metro.beats;
 }
 
 // ---------- practice timer ----------
@@ -680,6 +688,26 @@ function timerCard() {
       <button class="btn" type="button" data-act="treset" ${el ? "" : "disabled"}>Reset</button>
       ${focus !== "both" ? "" : `<select data-act="tinst" class="auto" aria-label="Instrument you're practising">${INSTS.map(i => `<option value="${i}" ${i === timer.inst ? "selected" : ""}>${NAME[i]}</option>`).join("")}</select>`}</div>
     ${!run && mins >= 1 ? `<div class="row"><button class="btn inst" type="button" data-act="tlog">Save ${mins} min of ${NAME[timer.inst].toLowerCase()} to the log</button></div>` : ""}
+  </section>`;
+}
+
+// ---------- tuner by ear ----------
+const STRINGS = [["6", "E", "thickest"], ["5", "A", ""], ["4", "D", ""], ["3", "G", ""], ["2", "B", ""], ["1", "E", "thinnest"]];
+let toneStop = null;
+function playString(k) { // a plucked-string tone with overtones, so low strings are audible on a phone speaker
+  const c = audioCtx(); if (!c) { toast("This browser can't play the sound."); return; }
+  if (toneStop) toneStop();
+  const o = c.createOscillator(), g = c.createGain(), t = c.currentTime;
+  o.setPeriodicWave(c.createPeriodicWave(new Float32Array(7), new Float32Array([0, 1, 0.6, 0.4, 0.25, 0.15, 0.1])));
+  o.frequency.value = 440 * Math.pow(2, (OPEN_MIDI[k] - 69) / 12);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 4);
+  o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 4.1);
+  toneStop = () => { try { o.stop(); } catch {} };
+}
+function tunerCard() {
+  return `<section class="card i-guitar" id="tuner"><h3>Tune by ear</h3>
+    <p class="small muted">Tap a string, play the same one on your guitar, and turn the peg until the two sound like one note.</p>
+    <div class="strings">${STRINGS.map(([n, name, hint], k) => `<button class="btn" type="button" data-act="tone" data-k="${k}" aria-label="Play string ${n}, ${name}"><b>${name}</b><span class="mini">${n}${hint ? " · " + hint : ""}</span></button>`).join("")}</div>
   </section>`;
 }
 
@@ -1263,8 +1291,8 @@ function strokeHistory() {
 }
 function practiceView() {
   if (focus === "drums") return timerCard() + strokeCard() + strokeHistory();
-  if (focus === "guitar") return timerCard() + listenCard() + historyCard();
-  return timerCard() + listenCard() + historyCard() + strokeCard() + strokeHistory();
+  if (focus === "guitar") return timerCard() + tunerCard() + listenCard() + historyCard();
+  return timerCard() + tunerCard() + listenCard() + historyCard() + strokeCard() + strokeHistory();
 }
 
 // ---------- rendering ----------
@@ -1297,19 +1325,29 @@ function currentSong(i) { // the unfinished song touched last, otherwise the fir
 }
 const firstDrill = ids => { const ds = LESSONS.drums.concat(LESSONS.guitar).filter(l => ids.includes(l.id)).flatMap(l => l.drills); return ds.find(d => drillBest(d) < d.ladder[d.ladder.length - 1]) || ds[0]; };
 const drillNext = d => d.ladder.find(x => x > drillBest(d)) || d.ladder[d.ladder.length - 1];
-function nextChange() { // bring every pair to 40 first, then every pair to 60
-  const best = p => (meta.changes[p.join("-")] || {}).best || 0;
-  const goal = PAIRS.some(p => best(p) < 40) ? 40 : 60, p = PAIRS.find(p => best(p) < goal) || PAIRS[0], b = best(p);
-  return { p, b, aim: b ? Math.min(Math.max(goal, b), (Math.floor(b / 5) + 1) * 5) : 20 };
+const pairBest = p => (meta.changes[p.join("-")] || {}).best || 0;
+function nextChange(pairs) { // bring every pair to 40 first, then every pair to 60
+  const goal = pairs.some(p => pairBest(p) < 40) ? 40 : 60, p = pairs.find(p => pairBest(p) < goal) || pairs[0], b = pairBest(p);
+  return { p, aim: b ? Math.min(Math.max(goal, b), (Math.floor(b / 5) + 1) * 5) : 20 };
+}
+function songPairs(song) { // pairs inside the song's own chords, in the order the song lists them
+  const c = song.chords, out = [];
+  c.forEach((x, k) => c.slice(k + 1).forEach(y => { const p = pairFor([x, y]); if (p) out.push(p); }));
+  return out;
 }
 function planSteps(i) {
-  const song = currentSong(i), songStep = [`${song.name}`, `${songStage(song) ? "Now: " + SONG_STAGES[songStage(song)].toLowerCase() + ". " : ""}Next: ${SONG_STAGES[Math.min(5, songStage(song) + 1)].toLowerCase()}.`, "songgo", "", "Open"];
-  const drill = (min, d) => [min, d.name, `${d.unit} at ${drillNext(d)} BPM${drillBest(d) ? ", your best is " + drillBest(d) : ""}.`, "drillgo", d.id, "Open"];
-  if (i === "drums") return [drill(3, firstDrill(["d1"])), drill(3, firstDrill(["d2"])), [4, ...songStep]];
-  const c = nextChange();
-  return [[2, "Warm up", "Frets 1-2-3-4 on each string, slow and clean.", "drillgo", "g-chrom", "Open"],
-    [3, `Change ${c.p[0]} ↔ ${c.p[1]}`, c.b ? `Your best is ${c.b} a minute. Aim for ${c.aim}.` : `One minute, clean changes only. Aim for ${c.aim} to start.`, "chgtest", c.p.join("-"), "Count"],
-    [5, ...songStep]];
+  const song = currentSong(i), st = songStage(song);
+  const songStep = [4, song.name, `${st ? "Now: " + SONG_STAGES[st].toLowerCase() + ". " : ""}Next: ${SONG_STAGES[Math.min(5, st + 1)].toLowerCase()}.`, "songgo", "", "Open"];
+  if (i === "drums") {
+    const drill = (ids, more = "") => { const d = firstDrill(ids); return [3, d.name, `${d.unit} at ${drillNext(d)} BPM${drillBest(d) ? ", your best is " + drillBest(d) : ""}.${more}`, "drillgo", d.id, "Open"]; };
+    // the middle step alternates between a beat and a rudiment, by the number of days drums were logged
+    const beat = new Set(logs.filter(l => l.inst === "drums" && +l.min > 0).map(l => l.date)).size % 2 === 0;
+    return [drill(["d1"]), beat ? drill(["d3"], " Kit, or pad, knee and foot.") : drill(["d2"]), songStep];
+  }
+  const change = (c, why) => [2, `Change ${c.p[0]} ↔ ${c.p[1]}`, `${why}${pairBest(c.p) ? `Your best is ${pairBest(c.p)} a minute. Aim for ${c.aim}.` : `Aim for ${c.aim} a minute to start.`}`, "chgtest", c.p.join("-"), "Count"];
+  const main = nextChange(PAIRS), own = songPairs(song).filter(p => p !== main.p);
+  return [[2, "Tune and warm up", "Then frets 1-2-3-4 on each string, slow and clean.", "tunego", "", "Tune"],
+    change(main, ""), ...(own.length ? [change(nextChange(own), "For your song. ")] : []), own.length ? songStep : [6, ...songStep.slice(1)]];
 }
 function planCard(i) {
   const [a, b] = weekRange(0), done = minutesOn(i, a, b) > 0;
@@ -1331,7 +1369,8 @@ function songsCard() {
       <div class="row between"><span><strong>${esc(s.name)}</strong> <span class="small muted">${esc(s.by)}</span></span>${dotsOf({ stage: songStage(s) }, SONG_STAGES)}</div>
       ${s.chords.length ? `<code class="pat">${s.chords.join("  ")}</code>` : ""}
       <p class="small">${esc(s.how)}</p>
-      <div class="row"><select class="auto" data-act="songstage" data-id="${s.id}" aria-label="How far you are with ${esc(s.name)}">${SONG_STAGES.map((t, k) => `<option value="${k}" ${k === songStage(s) ? "selected" : ""}>${k}. ${t}</option>`).join("")}</select>
+      <div class="row">${s.bpm ? `<button class="btn sm inst" type="button" data-act="mplay" data-bpm="${s.bpm}" data-beats="${s.beats || 4}">▶ Click at ${s.bpm} BPM</button>` : ""}
+        <select class="auto" data-act="songstage" data-id="${s.id}" aria-label="How far you are with ${esc(s.name)}">${SONG_STAGES.map((t, k) => `<option value="${k}" ${k === songStage(s) ? "selected" : ""}>${k}. ${t}</option>`).join("")}</select>
         ${s.id === "s-medley" ? "" : `<a class="small" href="${s.url || YT(s.by + " " + s.name + (i === "drums" ? " drum cover lesson" : " разбор на гитаре для начинающих"))}" target="_blank" rel="noopener">${s.url ? "Video lesson" : "Find a video lesson"} ↗</a>`}</div>
     </div>`).join("")}</div>` : ""}
   </section>`;
@@ -1499,7 +1538,7 @@ function lessonCard(l, n) {
   </section>`;
 }
 function metroBar() {
-  return `<div class="card metro i-${lessonInst}"><div class="row between"><h3>Metronome</h3><span class="mini">4/4, accent on beat 1</span></div>
+  return `<div class="card metro i-${lessonInst}"><div class="row between"><h3>Metronome</h3><select class="auto" id="metro-beats" data-act="mbeats" aria-label="Beats in a bar">${[4, 3].map(n => `<option value="${n}" ${n === metro.beats ? "selected" : ""}>${n}/4</option>`).join("")}</select></div>
     <div class="row"><button class="btn sm" type="button" data-act="mbpm" data-d="-5" aria-label="5 BPM slower">−5</button>
       <input type="number" id="metro-bpm" class="bpm" min="30" max="260" value="${metro.bpm}" data-act="mset" aria-label="Tempo in BPM"><span class="mini">BPM</span>
       <button class="btn sm" type="button" data-act="mbpm" data-d="5" aria-label="5 BPM faster">+5</button>
@@ -1591,6 +1630,8 @@ document.addEventListener("click", async e => {
     if (pendingDelete !== id) { pendingDelete = id; render(); return; }
     pendingDelete = null; meta.strokes = (meta.strokes || []).filter(e => e.id !== id); save(); return;
   }
+  if (act === "tone") { playString(+el.dataset.k); return; }
+  if (act === "tunego") { tab = "practice"; if (metro.on) metroStop(); render(); $("#tuner").scrollIntoView({ block: "start" }); return; }
   if (act === "plango") {
     Object.assign(timer, { mode: 10, start: Date.now(), acc: 0, rang: false, inst: el.dataset.i }); audioCtx(); tSave();
     toast("10 minutes started. The Practice tab shows the time."); render(); return;
@@ -1647,7 +1688,7 @@ document.addEventListener("click", async e => {
   }
   if (act === "mtoggle") { if (metro.on) metroStop(); else metroStart(); return; }
   if (act === "mbpm") { metro.bpm = clampBpm(metro.bpm + +el.dataset.d); syncMetro(); return; }
-  if (act === "mplay") { metroStart(+el.dataset.bpm); window.scrollTo({ top: $("#metro-bpm").getBoundingClientRect().top + window.scrollY - 80, behavior: "smooth" }); return; }
+  if (act === "mplay") { metro.beats = +el.dataset.beats || 4; metroStart(+el.dataset.bpm); window.scrollTo({ top: $("#metro-bpm").getBoundingClientRect().top + window.scrollY - 80, behavior: "smooth" }); return; }
   if (act === "quick") {
     await store.addLog({ id: uid(), inst: el.dataset.i, min: +el.dataset.min || 15, date: ymd(today()), skill: "", note: "" });
     toast("Added " + (+el.dataset.min || 15) + " minutes of " + NAME[el.dataset.i].toLowerCase() + ".");
@@ -1707,6 +1748,7 @@ document.addEventListener("change", e => {
   if (el.dataset.act === "sfile") { const f = el.files && el.files[0]; el.value = ""; stkFile(f); return; }
   if (el.dataset.act === "tinst") { timer.inst = el.value; tSave(); render(); return; }
   if (el.dataset.act === "lfile") { const f = el.files && el.files[0]; el.value = ""; analyseFile(f); return; }
+  if (el.dataset.act === "mbeats") { metro.beats = +el.value; metro.beat = 0; return; }
   if (el.dataset.act === "mset") { metro.bpm = clampBpm(+el.value); syncMetro(); return; }
   if (el.dataset.act === "goal") {
     const v = Math.max(0, Math.min(1000, Math.round(+el.value) || 0));
